@@ -107,11 +107,16 @@ void main() {
     await tester.pumpWidget(const TripwiseApp());
     await tester.pumpAndSettle();
 
-    // 未登录:显示登录注册界面,没有任何预置的个人信息。
+    // 未登录:先显示个人中心入口,不直接铺开登录注册表单。
     await tester.tap(find.text('我的'));
     await tester.pumpAndSettle();
-    expect(find.text('账号'), findsOneWidget);
+    expect(find.text('登录后管理你的旅程'), findsOneWidget);
+    expect(find.text('账号'), findsNothing);
     expect(find.text('退出登录'), findsNothing);
+
+    await tester.tap(find.text('登录后管理你的旅程'));
+    await tester.pumpAndSettle();
+    expect(find.text('账号'), findsOneWidget);
 
     // 注册并自动登录。
     await tester.tap(find.text('注册'));
@@ -144,7 +149,8 @@ void main() {
     // 确认弹窗里也有“退出”按钮,点确认。
     await tester.tap(find.text('退出'));
     await tester.pumpAndSettle();
-    expect(find.text('账号'), findsOneWidget);
+    expect(find.text('登录后管理你的旅程'), findsOneWidget);
+    expect(find.text('账号'), findsNothing);
     expect(find.text('小游'), findsNothing);
   });
 }

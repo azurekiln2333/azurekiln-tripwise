@@ -9,7 +9,9 @@ import '../services/huawei_auth_bridge.dart';
 /// 字段级 errorText 与 SnackBar 反馈。注册或登录成功后,由
 /// AuthService.notifyListeners 驱动上层自动切换到已登录视图。
 class LoginView extends StatefulWidget {
-  const LoginView({super.key});
+  const LoginView({this.onAuthenticated, super.key});
+
+  final VoidCallback? onAuthenticated;
 
   @override
   State<LoginView> createState() => _LoginViewState();
@@ -80,6 +82,8 @@ class _LoginViewState extends State<LoginView> {
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
           ..showSnackBar(SnackBar(content: Text(error)));
+      } else {
+        widget.onAuthenticated?.call();
       }
       return;
     }
@@ -109,6 +113,8 @@ class _LoginViewState extends State<LoginView> {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(SnackBar(content: Text(error)));
+    } else {
+      widget.onAuthenticated?.call();
     }
   }
 
@@ -139,7 +145,9 @@ class _LoginViewState extends State<LoginView> {
     if (error != null) {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(error!)));
+        ..showSnackBar(SnackBar(content: Text(error)));
+    } else {
+      widget.onAuthenticated?.call();
     }
   }
 

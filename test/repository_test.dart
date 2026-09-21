@@ -199,4 +199,38 @@ void main() {
     final Trip? updated = repo.tripById(trip.id);
     expect(updated!.members, <String>['妈妈', '老王']);
   });
+
+  test('export and import round trip preserves trips and favorites', () async {
+    final AppRepository source = AppRepository();
+    await source.load();
+    final Trip trip = source.createTrip(
+      title: '备份测试',
+      destination: '杭州',
+      startDate: DateTime(2026, 10, 1),
+      endDate: DateTime(2026, 10, 2),
+    );
+    source.setMembers(trip.id, <String>['妈妈', '老王']);
+    source.toggleFavorite('kyoto');
+
+    final AppRepository restored = AppRepository();
+    await restored.load();
+    expect(await restored.importJson(source.exportJson()), isNull);
+    expect(restored.trips.single.title, '备份测试');
+    expect(restored.trips.single.members, <String>['妈妈', '老王']);
+    expect(restored.isFavorite('kyoto'), isTrue);
+  });
+
+  test('invalid import keeps existing data unchanged', () async {
+    final AppRepository repo = AppRepository();
+    await repo.load();
+    repo.createTrip(
+      title: '保留测试',
+      destination: '苏州',
+      startDate: DateTime(2026, 10, 1),
+      endDate: DateTime(2026, 10, 1),
+    );
+
+    expect(await repo.importJson('{"trips":[invalid]}'), isNotNull);
+    expect(repo.trips.single.title, '保留测试');
+  });
 }

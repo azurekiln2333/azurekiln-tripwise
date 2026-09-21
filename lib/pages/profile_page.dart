@@ -60,9 +60,11 @@ class _LoggedOutProfileView extends StatelessWidget {
   void _openLogin(BuildContext context) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => const Scaffold(
+        builder: (BuildContext loginContext) => Scaffold(
           appBar: AppBar(title: Text('登录')),
-          body: LoginView(),
+          body: LoginView(
+            onAuthenticated: () => Navigator.of(loginContext).pop(),
+          ),
         ),
       ),
     );
