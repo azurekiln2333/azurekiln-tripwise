@@ -1,0 +1,5 @@
+{"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "Flutter widget/page composition and interaction patterns"}
+{"file": ".trellis/spec/frontend/state-management.md", "reason": "AppRepository and AuthService state ownership"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "Frontend verification and regression expectations"}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "Backend auth and import failure behavior"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "Flutter/native/backend data contracts"}
