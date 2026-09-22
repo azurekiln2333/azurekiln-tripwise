@@ -21,9 +21,9 @@
 
 ## Batch 4: Documents, memories and sharing
 
-- [ ] Add masked travel documents, insurance and emergency contacts.
-- [ ] Add media references, journey statistics, complete share bundle and export warnings.
-- [ ] Add settings/privacy UI and import/export tests; commit `feat: add travel records and memories`.
+- [x] Add masked travel documents, insurance and emergency contacts.
+- [x] Add media references, journey statistics, complete share bundle and export warnings.
+- [x] Add settings/privacy UI and import/export tests; commit `feat: add travel records and memories`.
 
 ## Batch 5: Local intelligence
 
