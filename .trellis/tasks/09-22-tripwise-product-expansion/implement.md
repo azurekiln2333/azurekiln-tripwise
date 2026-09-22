@@ -27,8 +27,8 @@
 
 ## Batch 5: Local intelligence
 
-- [ ] Add deterministic conflict explanations, packing/finance risk suggestions and itinerary compression/comfort actions.
-- [ ] Add agent actions and widget coverage; commit `feat: expand local trip intelligence`.
+- [x] Add deterministic conflict explanations, packing/finance risk suggestions and itinerary compression/comfort actions.
+- [x] Add agent actions and widget coverage; commit `feat: expand local trip intelligence`.
 
 ## Batch 6: Sync and provider contracts
 
