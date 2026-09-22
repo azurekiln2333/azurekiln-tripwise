@@ -407,6 +407,23 @@ class AppRepository extends ChangeNotifier {
     _notifyAndPersist();
   }
 
+  /// 以确定性规则调整活动节奏,只移动已有活动,不删除内容。
+  void applyPaceMode(String tripId, {required bool comfortable}) {
+    final Trip? trip = tripById(tripId);
+    if (trip == null || trip.dayCount <= 1 || trip.activities.isEmpty) return;
+    final List<Activity> ordered = List<Activity>.of(trip.activities)
+      ..sort((Activity a, Activity b) {
+        final int day = a.dayIndex.compareTo(b.dayIndex);
+        return day == 0 ? a.id.compareTo(b.id) : day;
+      });
+    final int perDay = comfortable ? 3 : 5;
+    for (int index = 0; index < ordered.length; index++) {
+      ordered[index].dayIndex = (index ~/ perDay).clamp(0, trip.dayCount - 1);
+    }
+    trip.activities = ordered;
+    _notifyAndPersist();
+  }
+
   void moveActivity(String tripId, String activityId, int targetDayIndex) {
     final Trip? trip = tripById(tripId);
     if (trip == null || targetDayIndex < 0 || targetDayIndex >= trip.dayCount) {
