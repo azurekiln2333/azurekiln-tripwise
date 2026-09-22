@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import '../data/app_repository.dart';
 import '../data/seed_data.dart';
 import '../models/models.dart';
+import 'trip_intelligence_service.dart';
 
 /// 智能体回复中可以由用户一键执行的动作。
 class AgentAction {
@@ -13,7 +14,8 @@ class AgentAction {
     this.compact = false,
   }) : kind = AgentActionKind.createTrip,
        tripId = null,
-       template = null;
+       template = null,
+       comfortable = false;
 
   const AgentAction.addPacking({
     required this.label,
@@ -22,14 +24,36 @@ class AgentAction {
   }) : kind = AgentActionKind.addPacking,
        destinationId = null,
        days = null,
-       compact = false;
+       compact = false,
+       comfortable = false;
 
   const AgentAction.openTrip({required this.label, required this.tripId})
     : kind = AgentActionKind.openTrip,
       destinationId = null,
       days = null,
       compact = false,
-      template = null;
+      template = null,
+      comfortable = false;
+
+  const AgentAction.generatePreparation({
+    required this.label,
+    required this.tripId,
+  }) : kind = AgentActionKind.generatePreparation,
+       destinationId = null,
+       days = null,
+       compact = false,
+       template = null,
+       comfortable = false;
+
+  const AgentAction.applyPace({
+    required this.label,
+    required this.tripId,
+    required this.comfortable,
+  }) : kind = AgentActionKind.applyPace,
+       destinationId = null,
+       days = null,
+       compact = false,
+       template = null;
 
   final AgentActionKind kind;
   final String label;
@@ -37,12 +61,19 @@ class AgentAction {
   final String? tripId;
   final int? days;
   final bool compact;
+  final bool comfortable;
 
   /// 行李模板名(addPacking 时可用)。
   final String? template;
 }
 
-enum AgentActionKind { createTrip, addPacking, openTrip }
+enum AgentActionKind {
+  createTrip,
+  addPacking,
+  openTrip,
+  generatePreparation,
+  applyPace,
+}
 
 class AgentReply {
   const AgentReply({
@@ -120,6 +151,21 @@ class AgentBrain {
     }
     if (_containsAny(text, const ['推荐', '去哪', '哪里好', '目的地'])) {
       return _recommendReply(text);
+    }
+    final Trip? targetTrip = _matchTrip(text);
+    if (targetTrip != null &&
+        _containsAny(text, const [
+          '冲突',
+          '预算',
+          '超支',
+          '准备',
+          '节奏',
+          '舒适',
+          '压缩',
+          '安排',
+          '风险',
+        ])) {
+      return _tripInsightReply(targetTrip, text);
     }
     if (dest != null) {
       return _planReply(dest, days, compact: compact, relaxed: relaxed);
@@ -256,9 +302,56 @@ class AgentBrain {
       ..writeln('· 行李清单 — 比如“海岛清单”“大理5天要带什么”')
       ..writeln('· 出行季节 — 比如“几月去冰岛好”')
       ..writeln('· 找目的地 — 比如“推荐适合秋天的地方”')
+      ..writeln('· 检查行程 — 比如“检查我的行程冲突”或“给我舒适节奏”')
       ..writeln()
       ..write('目前我的目的地库有:${_repo.destinations.map((d) => d.name).join('、')}。');
     return AgentReply(text: buffer.toString(), source: '本地智能体');
+  }
+
+  AgentReply _tripInsightReply(Trip trip, String input) {
+    final List<TripInsight> insights = TripIntelligenceService.analyze(trip);
+    final StringBuffer buffer = StringBuffer()
+      ..writeln('我检查了「${trip.title}」的本地数据:')
+      ..writeln();
+    for (final TripInsight insight in insights) {
+      buffer.writeln('· ${insight.title}: ${insight.detail}');
+    }
+    final List<AgentAction> actions = <AgentAction>[];
+    if (trip.milestones.isEmpty || input.contains('准备')) {
+      actions.add(
+        AgentAction.generatePreparation(
+          label: '生成出发准备清单',
+          tripId: trip.id,
+        ),
+      );
+    }
+    if (_containsAny(input, const ['舒适', '慢', '轻松'])) {
+      actions.add(
+        AgentAction.applyPace(
+          label: '按舒适节奏重新分配活动',
+          tripId: trip.id,
+          comfortable: true,
+        ),
+      );
+    } else if (_containsAny(input, const ['压缩', '紧凑', '特种兵'])) {
+      actions.add(
+        AgentAction.applyPace(
+          label: '按紧凑节奏重新分配活动',
+          tripId: trip.id,
+          comfortable: false,
+        ),
+      );
+    }
+    if (!actions.any(
+      (AgentAction action) => action.kind == AgentActionKind.openTrip,
+    )) {
+      actions.add(AgentAction.openTrip(label: '打开行程详情', tripId: trip.id));
+    }
+    return AgentReply(
+      text: buffer.toString().trim(),
+      source: '本地行程分析',
+      actions: actions,
+    );
   }
 
   bool _isCompact(String text) =>
@@ -286,6 +379,27 @@ class AgentBrain {
     for (final Destination d in _repo.destinations) {
       final String shortName = d.name.replaceAll('环岛', '');
       if (shortName.isNotEmpty && text.contains(shortName)) return d;
+    }
+    return null;
+  }
+
+  Trip? _matchTrip(String text) {
+    for (final Trip trip in _repo.trips) {
+      if (text.contains(trip.title) || text.contains(trip.destination)) {
+        return trip;
+      }
+    }
+    if (_containsAny(text, const [
+      '我的行程',
+      '当前行程',
+      '下一次',
+      '行程',
+      '准备',
+      '预算',
+      '冲突',
+      '节奏',
+    ])) {
+      return _repo.nextUpcomingTrip;
     }
     return null;
   }

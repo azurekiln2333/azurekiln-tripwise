@@ -139,6 +139,22 @@ class _AgentPageState extends State<AgentPage> {
           ),
         );
         break;
+      case AgentActionKind.generatePreparation:
+        repo.addDefaultMilestones(action.tripId!);
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('已生成出发准备清单,可在行程详情的准备页签查看')),
+        );
+        break;
+      case AgentActionKind.applyPace:
+        repo.applyPaceMode(action.tripId!, comfortable: action.comfortable);
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(action.comfortable ? '已调整为舒适节奏' : '已调整为紧凑节奏'),
+          ),
+        );
+        break;
     }
   }
 
