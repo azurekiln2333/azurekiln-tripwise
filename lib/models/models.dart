@@ -323,6 +323,27 @@ class Trip {
   );
 }
 
+/// 可复用的完整行程快照,用于模板和复制行程。
+class TripTemplate {
+  TripTemplate({required this.id, required this.name, required this.snapshot});
+
+  String id;
+  String name;
+  Trip snapshot;
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'snapshot': snapshot.toJson(),
+  };
+
+  factory TripTemplate.fromJson(Map<String, dynamic> json) => TripTemplate(
+    id: json['id'] as String,
+    name: json['name'] as String,
+    snapshot: Trip.fromJson(json['snapshot'] as Map<String, dynamic>),
+  );
+}
+
 /// 目的地库条目:发现页展示 + 智能体生成行程的素材。
 class Destination {
   const Destination({

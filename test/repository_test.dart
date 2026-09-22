@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tripwise/data/app_repository.dart';
 import 'package:tripwise/models/models.dart';
+import 'package:tripwise/services/trip_planner_service.dart';
 
 void main() {
   setUp(() {
@@ -200,6 +201,86 @@ void main() {
     expect(updated!.members, <String>['妈妈', '老王']);
   });
 
+  test('trip templates copy snapshots without sharing mutable state', () async {
+    final AppRepository repo = AppRepository();
+    await repo.load();
+    final Trip source = repo.createTrip(
+      title: '周末模板源',
+      destination: '苏州',
+      startDate: DateTime(2026, 10, 1),
+      endDate: DateTime(2026, 10, 2),
+    );
+    repo.addActivity(source.id, 0, '园林', '09:00');
+    final TripTemplate template = repo.saveTripAsTemplate(source.id)!;
+
+    final Trip copy = repo.createTripFromTemplate(
+      template.id,
+      startDate: DateTime(2026, 11, 6),
+    )!;
+    expect(copy.id, isNot(source.id));
+    expect(copy.startDate, DateTime(2026, 11, 6));
+    expect(copy.endDate, DateTime(2026, 11, 7));
+    expect(copy.activities.single.title, '园林');
+
+    repo.toggleActivity(copy.id, copy.activities.single.id);
+    expect(source.activities.single.done, isFalse);
+    expect(template.snapshot.activities.single.done, isFalse);
+  });
+
+  test('activities can reorder and move across trip days', () async {
+    final AppRepository repo = AppRepository();
+    await repo.load();
+    final Trip trip = repo.createTrip(
+      title: '排序测试',
+      destination: '杭州',
+      startDate: DateTime(2026, 10, 1),
+      endDate: DateTime(2026, 10, 3),
+    );
+    repo.addActivity(trip.id, 0, '西湖', '09:00');
+    repo.addActivity(trip.id, 0, '河坊街', '14:00');
+    repo.addActivity(trip.id, 0, '夜游', '19:00');
+    repo.reorderActivities(trip.id, 0, 2, 0);
+    expect(trip.activitiesOf(0).map((Activity a) => a.title), <String>[
+      '夜游',
+      '西湖',
+      '河坊街',
+    ]);
+
+    repo.moveActivity(trip.id, trip.activitiesOf(0).first.id, 2);
+    expect(trip.activitiesOf(0).length, 2);
+    expect(trip.activitiesOf(2).single.title, '夜游');
+  });
+
+  test(
+    'calendar projection and timed conflict detection use real trip data',
+    () async {
+      final AppRepository repo = AppRepository();
+      await repo.load();
+      final Trip trip = repo.createTrip(
+        title: '日历测试',
+        destination: '大理',
+        startDate: DateTime(2026, 10, 1),
+        endDate: DateTime(2026, 10, 2),
+      );
+      repo.addActivity(trip.id, 0, '洱海', '09:00');
+      repo.addActivity(trip.id, 0, '古城', '09:30');
+      repo.addActivity(trip.id, 0, '模糊时间', '上午');
+
+      final List<CalendarEntry> entries = TripPlannerService.entriesOnDate(
+        repo.trips,
+        DateTime(2026, 10, 1),
+      );
+      expect(entries.map((CalendarEntry e) => e.title), contains('洱海'));
+      expect(entries.map((CalendarEntry e) => e.title), contains('日历测试'));
+      final List<TripConflict> conflicts = TripPlannerService.conflictsForTrip(
+        trip,
+      );
+      expect(conflicts.length, 1);
+      expect(conflicts.single.first.title, '洱海');
+      expect(conflicts.single.second.title, '古城');
+    },
+  );
+
   test('export and import round trip preserves trips and favorites', () async {
     final AppRepository source = AppRepository();
     await source.load();
@@ -218,6 +299,24 @@ void main() {
     expect(restored.trips.single.title, '备份测试');
     expect(restored.trips.single.members, <String>['妈妈', '老王']);
     expect(restored.isFavorite('kyoto'), isTrue);
+  });
+
+  test('export and import preserves trip templates', () async {
+    final AppRepository source = AppRepository();
+    await source.load();
+    final Trip trip = source.createTrip(
+      title: '模板备份',
+      destination: '厦门',
+      startDate: DateTime(2026, 10, 1),
+      endDate: DateTime(2026, 10, 2),
+    );
+    source.saveTripAsTemplate(trip.id, name: '海边周末');
+
+    final AppRepository restored = AppRepository();
+    await restored.load();
+    expect(await restored.importJson(source.exportJson()), isNull);
+    expect(restored.templates.single.name, '海边周末');
+    expect(restored.templates.single.snapshot.destination, '厦门');
   });
 
   test('invalid import keeps existing data unchanged', () async {

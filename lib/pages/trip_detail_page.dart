@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../data/seed_data.dart';
 import '../models/models.dart';
+import '../services/trip_planner_service.dart';
 import '../widgets/app_scope.dart';
 import '../widgets/common.dart';
 import '../services/platform_bridge.dart';
@@ -316,6 +317,10 @@ class _DaySection extends StatelessWidget {
     final ColorScheme colors = Theme.of(context).colorScheme;
     final TextTheme text = Theme.of(context).textTheme;
     final List<Activity> items = trip.activitiesOf(dayIndex);
+    final List<TripConflict> conflicts = TripPlannerService.conflictsForDay(
+      trip,
+      dayIndex,
+    );
     return Card(
       margin: const EdgeInsets.only(bottom: 14),
       child: Padding(
@@ -340,6 +345,34 @@ class _DaySection extends StatelessWidget {
                 ),
               ],
             ),
+            if (conflicts.isNotEmpty)
+              Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+                decoration: BoxDecoration(
+                  color: colors.errorContainer,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      Icons.warning_amber_outlined,
+                      size: 18,
+                      color: colors.onErrorContainer,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        conflicts.map((TripConflict c) => c.message).join('；'),
+                        style: text.bodySmall?.copyWith(
+                          color: colors.onErrorContainer,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             if (items.isEmpty)
               Padding(
                 padding: const EdgeInsets.fromLTRB(4, 2, 4, 8),
@@ -351,56 +384,93 @@ class _DaySection extends StatelessWidget {
                 ),
               )
             else
-              ...items.map(
-                (Activity a) => Dismissible(
-                  key: ValueKey<String>(a.id),
-                  direction: DismissDirection.endToStart,
-                  background: Container(
-                    alignment: Alignment.centerRight,
-                    padding: const EdgeInsets.only(right: 18),
-                    color: colors.errorContainer,
-                    child: Icon(
-                      Icons.delete_outline,
-                      color: colors.onErrorContainer,
-                    ),
-                  ),
-                  onDismissed: (_) => repo.removeActivity(trip.id, a.id),
-                  child: CheckboxListTile(
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-                    visualDensity: VisualDensity.compact,
-                    secondary: Tooltip(
-                      message: activityTypeLabel(a.type),
+              ReorderableListView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                buildDefaultDragHandles: false,
+                itemCount: items.length,
+                onReorder: (int oldIndex, int newIndex) => repo
+                    .reorderActivities(trip.id, dayIndex, oldIndex, newIndex),
+                itemBuilder: (BuildContext context, int index) {
+                  final Activity a = items[index];
+                  return Dismissible(
+                    key: ValueKey<String>(a.id),
+                    direction: DismissDirection.endToStart,
+                    background: Container(
+                      alignment: Alignment.centerRight,
+                      padding: const EdgeInsets.only(right: 18),
+                      color: colors.errorContainer,
                       child: Icon(
-                        activityTypeIcon(a.type),
-                        size: 20,
-                        color: colors.primary,
+                        Icons.delete_outline,
+                        color: colors.onErrorContainer,
                       ),
                     ),
-                    value: a.done,
-                    onChanged: (_) => repo.toggleActivity(trip.id, a.id),
-                    controlAffinity: ListTileControlAffinity.leading,
-                    title: Text(
-                      a.title,
-                      style: text.bodyMedium?.copyWith(
-                        decoration: a.done ? TextDecoration.lineThrough : null,
-                        color: a.done
-                            ? colors.onSurfaceVariant
-                            : colors.onSurface,
+                    onDismissed: (_) => repo.removeActivity(trip.id, a.id),
+                    child: ListTile(
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                      leading: ReorderableDragStartListener(
+                        index: index,
+                        child: const Icon(Icons.drag_handle),
                       ),
-                    ),
-                    subtitle: (a.time != null || a.note != null)
-                        ? Text(
-                            [
-                              if (a.time != null) a.time!,
-                              if (a.note != null) a.note!,
-                            ].join(' · '),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: text.labelSmall,
+                      trailing: PopupMenuButton<int>(
+                        tooltip: '移动到其他天',
+                        icon: const Icon(Icons.more_vert),
+                        onSelected: (int targetDay) =>
+                            repo.moveActivity(trip.id, a.id, targetDay),
+                        itemBuilder: (BuildContext context) => [
+                          for (
+                            int targetDay = 0;
+                            targetDay < trip.dayCount;
+                            targetDay++
                           )
-                        : null,
-                  ),
-                ),
+                            PopupMenuItem<int>(
+                              value: targetDay,
+                              enabled: targetDay != dayIndex,
+                              child: Text('移动到第${targetDay + 1}天'),
+                            ),
+                        ],
+                      ),
+                      title: Row(
+                        children: [
+                          Tooltip(
+                            message: activityTypeLabel(a.type),
+                            child: Icon(
+                              activityTypeIcon(a.type),
+                              size: 20,
+                              color: colors.primary,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              a.title,
+                              style: text.bodyMedium?.copyWith(
+                                decoration: a.done
+                                    ? TextDecoration.lineThrough
+                                    : null,
+                                color: a.done
+                                    ? colors.onSurfaceVariant
+                                    : colors.onSurface,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      subtitle: (a.time != null || a.note != null)
+                          ? Text(
+                              [
+                                if (a.time != null) a.time!,
+                                if (a.note != null) a.note!,
+                              ].join(' · '),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: text.labelSmall,
+                            )
+                          : null,
+                      onTap: () => repo.toggleActivity(trip.id, a.id),
+                    ),
+                  );
+                },
               ),
           ],
         ),

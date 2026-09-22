@@ -1,14 +1,108 @@
 import 'package:flutter/material.dart';
 
 import '../models/models.dart';
+import '../services/trip_planner_service.dart';
 import '../widgets/app_scope.dart';
 import '../widgets/common.dart';
 import 'trip_detail_page.dart';
 import 'trip_edit_page.dart';
 
-/// “我的行程”标签页:即将出发 + 历史行程两个分区。
-class TripsPage extends StatelessWidget {
+enum _TripsView { list, calendar }
+
+/// “我的行程”标签页:列表、日历、模板和快捷复制入口。
+class TripsPage extends StatefulWidget {
   const TripsPage({super.key});
+
+  @override
+  State<TripsPage> createState() => _TripsPageState();
+}
+
+class _TripsPageState extends State<TripsPage> {
+  _TripsView _view = _TripsView.list;
+
+  Future<void> _openTemplateSheet(BuildContext context) async {
+    final AppRepository repo = AppScope.of(context);
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (BuildContext sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('行程模板', style: Theme.of(context).textTheme.titleLarge),
+              const SizedBox(height: 8),
+              if (repo.templates.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 20),
+                  child: Text('还没有模板，可在行程卡片菜单中保存。'),
+                )
+              else
+                ...repo.templates.map(
+                  (TripTemplate template) => ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.copy_all_outlined),
+                    title: Text(template.name),
+                    subtitle: Text(
+                      '${template.snapshot.destination} · ${template.snapshot.dayCount}天',
+                    ),
+                    trailing: IconButton(
+                      tooltip: '删除模板',
+                      icon: const Icon(Icons.delete_outline),
+                      onPressed: () {
+                        repo.deleteTemplate(template.id);
+                        Navigator.of(sheetContext).pop();
+                      },
+                    ),
+                    onTap: () {
+                      final Trip? trip = repo.createTripFromTemplate(
+                        template.id,
+                      );
+                      Navigator.of(sheetContext).pop();
+                      if (trip != null && context.mounted) {
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => TripDetailPage(tripId: trip.id),
+                          ),
+                        );
+                      }
+                    },
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _saveTemplate(BuildContext context, Trip trip) async {
+    final String? name = await inputDialog(
+      context,
+      title: '保存为模板',
+      hint: '例如:周末城市漫游',
+      initialValue: trip.title,
+    );
+    if (name == null || !context.mounted) return;
+    final TripTemplate? template = AppScope.of(
+      context,
+    ).saveTripAsTemplate(trip.id, name: name);
+    if (template != null && context.mounted) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('已保存模板「${template.name}」')));
+    }
+  }
+
+  void _duplicateTrip(BuildContext context, Trip trip) {
+    final Trip? copy = AppScope.of(context).duplicateTrip(trip.id);
+    if (copy == null) return;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => TripDetailPage(tripId: copy.id)),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -21,91 +115,115 @@ class TripsPage extends StatelessWidget {
     return Scaffold(
       body: SafeArea(
         bottom: false,
-        child: CustomScrollView(
-          slivers: [
-            SliverAppBar(
-              automaticallyImplyLeading: false,
-              floating: true,
-              title: const Text('我的行程'),
-              actions: [
-                Padding(
-                  padding: const EdgeInsets.only(right: 16),
-                  child: FilledButton.tonalIcon(
-                    onPressed: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const TripEditPage(),
-                      ),
-                    ),
-                    icon: const Icon(Icons.add, size: 18),
-                    label: const Text('新建'),
-                  ),
-                ),
-              ],
-            ),
-            if (upcoming.isEmpty && past.isEmpty)
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: EmptyState(
-                  icon: Icons.luggage_outlined,
-                  title: '还没有行程',
-                  message: '从一次说走就走的规划开始,或让智能体帮你生成行程。',
-                  actionLabel: '新建行程',
-                  onAction: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const TripEditPage(),
-                    ),
-                  ),
-                ),
+        child: _view == _TripsView.calendar
+            ? _CalendarView(
+                trips: repo.trips,
+                onBackToList: () => setState(() => _view = _TripsView.list),
               )
-            else ...[
-              if (upcoming.isNotEmpty) ...[
-                const SliverToBoxAdapter(
-                  child: Padding(
-                    padding: EdgeInsets.fromLTRB(20, 14, 20, 10),
-                    child: SectionHeading(title: '即将出发'),
+            : CustomScrollView(
+                slivers: [
+                  SliverAppBar(
+                    automaticallyImplyLeading: false,
+                    floating: true,
+                    title: const Text('我的行程'),
+                    actions: [
+                      IconButton(
+                        tooltip: '行程模板',
+                        icon: const Icon(Icons.copy_all_outlined),
+                        onPressed: () => _openTemplateSheet(context),
+                      ),
+                      IconButton(
+                        tooltip: '切换到日历',
+                        icon: const Icon(Icons.calendar_month_outlined),
+                        onPressed: () =>
+                            setState(() => _view = _TripsView.calendar),
+                      ),
+                      const SizedBox(width: 8),
+                    ],
                   ),
-                ),
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                  sliver: SliverList(
-                    delegate: SliverChildBuilderDelegate(
-                      (BuildContext context, int index) =>
-                          _TripCard(trip: upcoming[index]),
-                      childCount: upcoming.length,
-                    ),
-                  ),
-                ),
-              ],
-              if (past.isNotEmpty) ...[
-                const SliverToBoxAdapter(
-                  child: Padding(
-                    padding: EdgeInsets.fromLTRB(20, 14, 20, 10),
-                    child: SectionHeading(title: '历史行程'),
-                  ),
-                ),
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
-                  sliver: SliverList(
-                    delegate: SliverChildBuilderDelegate(
-                      (BuildContext context, int index) =>
-                          _TripCard(trip: past[index]),
-                      childCount: past.length,
-                    ),
-                  ),
-                ),
-              ],
-            ],
-          ],
-        ),
+                  if (upcoming.isEmpty && past.isEmpty)
+                    SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: EmptyState(
+                        icon: Icons.luggage_outlined,
+                        title: '还没有行程',
+                        message: '从一次说走就走的规划开始,或让智能体帮你生成行程。',
+                        actionLabel: '新建行程',
+                        onAction: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const TripEditPage(),
+                          ),
+                        ),
+                      ),
+                    )
+                  else ...[
+                    if (upcoming.isNotEmpty) ...[
+                      const SliverToBoxAdapter(
+                        child: Padding(
+                          padding: EdgeInsets.fromLTRB(20, 14, 20, 10),
+                          child: SectionHeading(title: '即将出发'),
+                        ),
+                      ),
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                        sliver: SliverList(
+                          delegate: SliverChildBuilderDelegate(
+                            (BuildContext context, int index) => _TripCard(
+                              trip: upcoming[index],
+                              onSaveTemplate: _saveTemplate,
+                              onDuplicate: _duplicateTrip,
+                            ),
+                            childCount: upcoming.length,
+                          ),
+                        ),
+                      ),
+                    ],
+                    if (past.isNotEmpty) ...[
+                      const SliverToBoxAdapter(
+                        child: Padding(
+                          padding: EdgeInsets.fromLTRB(20, 14, 20, 10),
+                          child: SectionHeading(title: '历史行程'),
+                        ),
+                      ),
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
+                        sliver: SliverList(
+                          delegate: SliverChildBuilderDelegate(
+                            (BuildContext context, int index) => _TripCard(
+                              trip: past[index],
+                              onSaveTemplate: _saveTemplate,
+                              onDuplicate: _duplicateTrip,
+                            ),
+                            childCount: past.length,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ],
+              ),
+      ),
+      floatingActionButton: FloatingActionButton(
+        tooltip: '新建行程',
+        onPressed: () => Navigator.of(
+          context,
+        ).push(MaterialPageRoute<void>(builder: (_) => const TripEditPage())),
+        child: const Icon(Icons.add),
       ),
     );
   }
 }
 
 class _TripCard extends StatelessWidget {
-  const _TripCard({required this.trip});
+  const _TripCard({
+    required this.trip,
+    required this.onSaveTemplate,
+    required this.onDuplicate,
+  });
 
   final Trip trip;
+  final Future<void> Function(BuildContext, Trip) onSaveTemplate;
+  final void Function(BuildContext, Trip) onDuplicate;
 
   @override
   Widget build(BuildContext context) {
@@ -127,7 +245,7 @@ class _TripCard extends StatelessWidget {
           ),
         ),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+          padding: const EdgeInsets.fromLTRB(16, 14, 8, 14),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -144,26 +262,34 @@ class _TripCard extends StatelessWidget {
                       ),
                     ),
                   ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
+                  Text(
+                    countdownLabel(trip),
+                    style: text.labelSmall?.copyWith(
                       color: past
-                          ? colors.surfaceContainerHighest
-                          : colors.primary,
-                      borderRadius: BorderRadius.circular(8),
+                          ? colors.onSurfaceVariant
+                          : colors.onPrimaryContainer,
+                      fontWeight: FontWeight.w600,
                     ),
-                    child: Text(
-                      countdownLabel(trip),
-                      style: text.labelSmall?.copyWith(
-                        color: past
-                            ? colors.onSurfaceVariant
-                            : colors.onPrimary,
-                        fontWeight: FontWeight.w600,
+                  ),
+                  PopupMenuButton<String>(
+                    tooltip: '行程操作',
+                    onSelected: (String value) {
+                      if (value == 'template') {
+                        onSaveTemplate(context, trip);
+                      } else {
+                        onDuplicate(context, trip);
+                      }
+                    },
+                    itemBuilder: (BuildContext context) => const [
+                      PopupMenuItem<String>(
+                        value: 'duplicate',
+                        child: Text('复制为新行程'),
                       ),
-                    ),
+                      PopupMenuItem<String>(
+                        value: 'template',
+                        child: Text('保存为模板'),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -231,5 +357,98 @@ class _TripCard extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+class _CalendarView extends StatefulWidget {
+  const _CalendarView({required this.trips, required this.onBackToList});
+
+  final List<Trip> trips;
+  final VoidCallback onBackToList;
+
+  @override
+  State<_CalendarView> createState() => _CalendarViewState();
+}
+
+class _CalendarViewState extends State<_CalendarView> {
+  DateTime _selected = DateTime.now();
+
+  @override
+  Widget build(BuildContext context) {
+    final List<CalendarEntry> entries = TripPlannerService.entriesOnDate(
+      widget.trips,
+      _selected,
+    );
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 96),
+      children: [
+        Row(
+          children: [
+            IconButton(
+              tooltip: '返回列表',
+              icon: const Icon(Icons.view_list_outlined),
+              onPressed: widget.onBackToList,
+            ),
+            Expanded(
+              child: Text(
+                '行程日历',
+                style: Theme.of(context).textTheme.headlineSmall,
+              ),
+            ),
+            IconButton(
+              tooltip: '返回今天',
+              icon: const Icon(Icons.today_outlined),
+              onPressed: () => setState(() => _selected = DateTime.now()),
+            ),
+          ],
+        ),
+        Card(
+          child: CalendarDatePicker(
+            initialDate: _selected,
+            firstDate: DateTime(2000),
+            lastDate: DateTime(2100),
+            onDateChanged: (DateTime date) => setState(() => _selected = date),
+          ),
+        ),
+        const SizedBox(height: 14),
+        Text(
+          '${_selected.year}年${_selected.month}月${_selected.day}日',
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        const SizedBox(height: 8),
+        if (entries.isEmpty)
+          const EmptyState(
+            icon: Icons.event_available_outlined,
+            title: '这天没有安排',
+            message: '选择其他日期，或从行程详情添加安排。',
+          )
+        else
+          ...entries.map(
+            (CalendarEntry entry) => Card(
+              child: ListTile(
+                leading: Icon(_entryIcon(entry.kind)),
+                title: Text(entry.title),
+                subtitle: Text(entry.subtitle ?? ''),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => TripDetailPage(tripId: entry.tripId),
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  IconData _entryIcon(CalendarEntryKind kind) {
+    switch (kind) {
+      case CalendarEntryKind.trip:
+        return Icons.luggage_outlined;
+      case CalendarEntryKind.activity:
+        return Icons.place_outlined;
+      case CalendarEntryKind.booking:
+        return Icons.confirmation_number_outlined;
+    }
   }
 }

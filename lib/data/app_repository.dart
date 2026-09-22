@@ -22,6 +22,7 @@ class AppRepository extends ChangeNotifier {
 
   late final List<Destination> _destinations;
   List<Trip> _trips = <Trip>[];
+  List<TripTemplate> _templates = <TripTemplate>[];
   final Set<String> _favoriteIds = <String>{};
   bool _loaded = false;
   bool _persisted = false;
@@ -29,6 +30,8 @@ class AppRepository extends ChangeNotifier {
   bool get loaded => _loaded;
   bool get persisted => _persisted;
   List<Trip> get trips => List<Trip>.unmodifiable(_trips);
+  List<TripTemplate> get templates =>
+      List<TripTemplate>.unmodifiable(_templates);
   List<Destination> get destinations =>
       List<Destination>.unmodifiable(_destinations);
 
@@ -214,6 +217,57 @@ class AppRepository extends ChangeNotifier {
     _notifyAndPersist();
   }
 
+  /// 将已有行程保存为可复用的完整快照。
+  TripTemplate? saveTripAsTemplate(String tripId, {String? name}) {
+    final Trip? source = tripById(tripId);
+    if (source == null) return null;
+    final String trimmed = (name ?? source.title).trim();
+    if (trimmed.isEmpty) return null;
+    final TripTemplate template = TripTemplate(
+      id: _newId(),
+      name: trimmed,
+      snapshot: _cloneTrip(source),
+    );
+    _templates.add(template);
+    _notifyAndPersist();
+    return template;
+  }
+
+  void deleteTemplate(String templateId) {
+    _templates.removeWhere((TripTemplate t) => t.id == templateId);
+    _notifyAndPersist();
+  }
+
+  Trip? createTripFromTemplate(
+    String templateId, {
+    DateTime? startDate,
+    String? title,
+  }) {
+    TripTemplate? template;
+    for (final TripTemplate item in _templates) {
+      if (item.id == templateId) {
+        template = item;
+        break;
+      }
+    }
+    if (template == null) return null;
+    return _createTripCopy(
+      template.snapshot,
+      startDate: startDate,
+      title: title ?? template.name,
+    );
+  }
+
+  Trip? duplicateTrip(String tripId, {DateTime? startDate, String? title}) {
+    final Trip? source = tripById(tripId);
+    if (source == null) return null;
+    return _createTripCopy(
+      source,
+      startDate: startDate,
+      title: title ?? '${source.title} · 副本',
+    );
+  }
+
   // ---------- 行程单 ----------
 
   void addActivity(
@@ -252,6 +306,46 @@ class AppRepository extends ChangeNotifier {
     tripById(
       tripId,
     )?.activities.removeWhere((Activity a) => a.id == activityId);
+    _notifyAndPersist();
+  }
+
+  void reorderActivities(
+    String tripId,
+    int dayIndex,
+    int oldIndex,
+    int newIndex,
+  ) {
+    final Trip? trip = tripById(tripId);
+    if (trip == null) return;
+    final List<Activity> dayItems = trip.activitiesOf(dayIndex);
+    if (oldIndex < 0 || oldIndex >= dayItems.length) return;
+    if (newIndex > oldIndex) newIndex -= 1;
+    if (newIndex < 0 || newIndex >= dayItems.length) return;
+    final Activity moving = dayItems.removeAt(oldIndex);
+    dayItems.insert(newIndex, moving);
+    _replaceDayActivities(trip, dayIndex, dayItems);
+    _notifyAndPersist();
+  }
+
+  void moveActivity(String tripId, String activityId, int targetDayIndex) {
+    final Trip? trip = tripById(tripId);
+    if (trip == null || targetDayIndex < 0 || targetDayIndex >= trip.dayCount) {
+      return;
+    }
+    Activity? activity;
+    for (final Activity item in trip.activities) {
+      if (item.id == activityId) {
+        activity = item;
+        break;
+      }
+    }
+    if (activity == null || activity.dayIndex == targetDayIndex) return;
+    activity.dayIndex = targetDayIndex;
+    _replaceDayActivities(
+      trip,
+      targetDayIndex,
+      trip.activitiesOf(targetDayIndex),
+    );
     _notifyAndPersist();
   }
 
@@ -491,8 +585,9 @@ class AppRepository extends ChangeNotifier {
   /// 导出与本地持久化相同的版本化 JSON,便于备份和跨设备复制。
   String exportJson({bool pretty = true}) {
     final Map<String, dynamic> payload = <String, dynamic>{
-      'version': 1,
+      'version': 2,
       'trips': _trips.map((Trip t) => t.toJson()).toList(),
+      'templates': _templates.map((TripTemplate t) => t.toJson()).toList(),
       'favorites': _favoriteIds.toList(),
     };
     return pretty
@@ -506,9 +601,13 @@ class AppRepository extends ChangeNotifier {
       final dynamic decoded = jsonDecode(content);
       if (decoded is! Map<String, dynamic>) return '备份内容不是有效的 JSON 对象';
       final dynamic rawTrips = decoded['trips'];
+      final dynamic rawTemplates = decoded['templates'];
       final dynamic rawFavorites = decoded['favorites'];
       if (rawTrips is! List<dynamic> || rawFavorites is! List<dynamic>) {
         return '备份缺少行程或收藏数据';
+      }
+      if (rawTemplates != null && rawTemplates is! List<dynamic>) {
+        return '模板数据格式错误';
       }
       final List<Trip> importedTrips = <Trip>[];
       final Set<String> ids = <String>{};
@@ -524,6 +623,22 @@ class AppRepository extends ChangeNotifier {
         if (trip.endDate.isBefore(trip.startDate)) return '行程日期范围无效';
         importedTrips.add(trip);
       }
+      final List<TripTemplate> importedTemplates = <TripTemplate>[];
+      final Set<String> templateIds = <String>{};
+      final Iterable<dynamic> templatePayload =
+          rawTemplates as List<dynamic>? ?? const <dynamic>[];
+      for (final dynamic rawTemplate in templatePayload) {
+        if (rawTemplate is! Map<String, dynamic>) return '模板数据格式错误';
+        final TripTemplate template = TripTemplate.fromJson(rawTemplate);
+        if (template.id.trim().isEmpty || !templateIds.add(template.id)) {
+          return '模板 ID 重复或为空';
+        }
+        if (template.name.trim().isEmpty) return '模板名称不能为空';
+        if (template.snapshot.endDate.isBefore(template.snapshot.startDate)) {
+          return '模板日期范围无效';
+        }
+        importedTemplates.add(template);
+      }
       final Set<String> importedFavorites = <String>{};
       for (final dynamic rawFavorite in rawFavorites) {
         if (rawFavorite is! String || rawFavorite.trim().isEmpty) {
@@ -533,6 +648,7 @@ class AppRepository extends ChangeNotifier {
       }
 
       _trips = importedTrips;
+      _templates = importedTemplates;
       _favoriteIds
         ..clear()
         ..addAll(importedFavorites);
@@ -548,6 +664,7 @@ class AppRepository extends ChangeNotifier {
   /// 清空所有行程与收藏(保留目的地库;不影响登录账号)。
   Future<void> clearAll() async {
     _trips = <Trip>[];
+    _templates = <TripTemplate>[];
     _favoriteIds.clear();
     _notifyAndPersist();
   }
@@ -562,6 +679,11 @@ class AppRepository extends ChangeNotifier {
             jsonDecode(content) as Map<String, dynamic>;
         _trips = ((decoded['trips'] as List<dynamic>? ?? <dynamic>[]))
             .map((dynamic j) => Trip.fromJson(j as Map<String, dynamic>))
+            .toList();
+        _templates = ((decoded['templates'] as List<dynamic>? ?? <dynamic>[]))
+            .map(
+              (dynamic j) => TripTemplate.fromJson(j as Map<String, dynamic>),
+            )
             .toList();
         _favoriteIds
           ..clear()
@@ -605,6 +727,46 @@ class AppRepository extends ChangeNotifier {
       kPackingTemplates[kDefaultPackingTemplate]!
           .map((String name) => PackItem(id: _newId(), name: name))
           .toList();
+
+  Trip _createTripCopy(
+    Trip source, {
+    DateTime? startDate,
+    required String title,
+  }) {
+    final Trip copy = _cloneTrip(source);
+    final DateTime start = (startDate ?? source.startDate).withoutTime();
+    final int offset = start.difference(source.startDate.withoutTime()).inDays;
+    copy
+      ..id = _newId()
+      ..title = title.trim().isEmpty ? source.title : title.trim()
+      ..startDate = start
+      ..endDate = start.add(Duration(days: source.dayCount - 1));
+    for (final Booking booking in copy.bookings) {
+      if (booking.start != null) {
+        booking.start = booking.start!.add(Duration(days: offset));
+      }
+      if (booking.end != null) {
+        booking.end = booking.end!.add(Duration(days: offset));
+      }
+    }
+    _trips.add(copy);
+    _notifyAndPersist();
+    return copy;
+  }
+
+  Trip _cloneTrip(Trip source) => Trip.fromJson(source.toJson());
+
+  void _replaceDayActivities(
+    Trip trip,
+    int dayIndex,
+    List<Activity> reorderedDay,
+  ) {
+    final List<Activity> result = <Activity>[];
+    for (int day = 0; day < trip.dayCount; day++) {
+      result.addAll(day == dayIndex ? reorderedDay : trip.activitiesOf(day));
+    }
+    trip.activities = result;
+  }
 
   /// 按目的地参考行程填充行程单。compact=true 为"舒适"节奏:
   /// 每天只保留前两个点并追加自由活动;false 为"紧凑"节奏。
