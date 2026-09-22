@@ -15,9 +15,9 @@
 
 ## Batch 3: Finance and settlement
 
-- [ ] Add payer/participant shares, integer-cent split calculation and settlements.
-- [ ] Add manual currency/rate records and richer budget report.
-- [ ] Add finance UI and rounding/edge-case tests; commit `feat: add shared trip finance`.
+- [x] Add payer/participant shares, integer-cent split calculation and settlements.
+- [x] Add manual currency/rate records and richer budget report.
+- [x] Add finance UI and rounding/edge-case tests; commit `feat: add shared trip finance`.
 
 ## Batch 4: Documents, memories and sharing
 
