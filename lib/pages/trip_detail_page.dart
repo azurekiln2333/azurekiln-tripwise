@@ -7,6 +7,7 @@ import '../services/trip_planner_service.dart';
 import '../widgets/app_scope.dart';
 import '../widgets/common.dart';
 import '../services/platform_bridge.dart';
+import '../services/trip_intelligence_service.dart';
 import '../services/trip_share_service.dart';
 import 'trip_budget_tab.dart';
 import 'trip_edit_page.dart';
@@ -1023,6 +1024,7 @@ class _ItineraryTab extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
       children: [
+        _TripInsightsCard(trip: trip),
         for (int day = 0; day < trip.dayCount; day++)
           _DaySection(
             trip: trip,
@@ -1042,6 +1044,124 @@ class _ItineraryTab extends StatelessWidget {
           ),
       ],
     );
+  }
+}
+
+class _TripInsightsCard extends StatelessWidget {
+  const _TripInsightsCard({required this.trip});
+
+  final Trip trip;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppRepository repo = AppScope.of(context);
+    final List<TripInsight> insights = TripIntelligenceService.analyze(trip);
+    final ColorScheme colors = Theme.of(context).colorScheme;
+    final TextTheme text = Theme.of(context).textTheme;
+    final bool hasBusyDay = trip.activities.any(
+      (Activity activity) => trip.activitiesOf(activity.dayIndex).length >= 5,
+    );
+    return Card(
+      color: colors.surfaceContainerLow,
+      margin: const EdgeInsets.only(bottom: 14),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.auto_awesome_outlined, color: colors.primary),
+                const SizedBox(width: 8),
+                Text(
+                  '智能检查',
+                  style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                ),
+                const Spacer(),
+                Text(
+                  '仅基于本地数据',
+                  style: text.labelSmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            ...insights.take(4).map(
+              (TripInsight insight) => Padding(
+                padding: const EdgeInsets.only(bottom: 5),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      _insightIcon(insight.severity),
+                      size: 17,
+                      color: _insightColor(colors, insight.severity),
+                    ),
+                    const SizedBox(width: 7),
+                    Expanded(
+                      child: Text(
+                        '${insight.title} · ${insight.detail}',
+                        style: text.bodySmall,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            if (trip.milestones.isEmpty || hasBusyDay) ...[
+              const SizedBox(height: 5),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  if (trip.milestones.isEmpty)
+                    FilledButton.tonalIcon(
+                      onPressed: () => repo.addDefaultMilestones(trip.id),
+                      icon: const Icon(Icons.checklist_outlined, size: 17),
+                      label: const Text('生成准备清单'),
+                    ),
+                  if (hasBusyDay)
+                    FilledButton.tonalIcon(
+                      onPressed: () => repo.applyPaceMode(
+                        trip.id,
+                        comfortable: true,
+                      ),
+                      icon: const Icon(Icons.spa_outlined, size: 17),
+                      label: const Text('调整为舒适节奏'),
+                    ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  static IconData _insightIcon(TripInsightSeverity severity) {
+    switch (severity) {
+      case TripInsightSeverity.info:
+        return Icons.info_outline;
+      case TripInsightSeverity.warning:
+        return Icons.warning_amber_outlined;
+      case TripInsightSeverity.urgent:
+        return Icons.error_outline;
+    }
+  }
+
+  static Color _insightColor(
+    ColorScheme colors,
+    TripInsightSeverity severity,
+  ) {
+    switch (severity) {
+      case TripInsightSeverity.info:
+        return colors.primary;
+      case TripInsightSeverity.warning:
+        return colors.tertiary;
+      case TripInsightSeverity.urgent:
+        return colors.error;
+    }
   }
 }
 
