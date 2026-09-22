@@ -147,6 +147,8 @@ class _HomePageState extends State<HomePage> {
               SectionHeading(title: '今日概览'),
               const SizedBox(height: 12),
               _OverviewRow(repo: repo),
+              const SizedBox(height: 14),
+              _TodayActionCard(repo: repo),
               const SizedBox(height: 26),
               Text(
                 '快捷功能',
@@ -365,6 +367,123 @@ class _UpcomingTripCard extends StatelessWidget {
                   ),
                 ],
               ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TodayActionCard extends StatelessWidget {
+  const _TodayActionCard({required this.repo});
+
+  final AppRepository repo;
+
+  @override
+  Widget build(BuildContext context) {
+    final DateTime today = DateTime.now().withoutTime();
+    Trip? active;
+    for (final Trip trip in repo.trips) {
+      if (!trip.startDate.isAfter(today) && !trip.endDate.isBefore(today)) {
+        active = trip;
+        break;
+      }
+    }
+    final Trip? trip = active ?? repo.nextUpcomingTrip;
+    final ColorScheme colors = Theme.of(context).colorScheme;
+    final TextTheme text = Theme.of(context).textTheme;
+    if (trip == null) {
+      return Card(
+        child: ListTile(
+          leading: const Icon(Icons.wb_sunny_outlined),
+          title: const Text('今日行动'),
+          subtitle: const Text('创建行程后，这里会汇总当天的活动和待办。'),
+        ),
+      );
+    }
+
+    final List<String> actions = <String>[];
+    final bool inTrip = active != null;
+    if (inTrip) {
+      final int dayIndex = today.difference(trip.startDate).inDays;
+      for (final Activity activity in trip.activitiesOf(dayIndex)) {
+        if (!activity.done && actions.length < 3) {
+          actions.add(
+            '${activity.time == null ? '' : '${activity.time} · '}${activity.title}',
+          );
+        }
+      }
+    }
+    for (final Todo todo in trip.todos) {
+      if (!todo.done && actions.length < 4) actions.add('待办 · ${todo.title}');
+    }
+    for (final PackItem item in trip.packing) {
+      if (!item.done && actions.length < 4) actions.add('行李 · ${item.name}');
+    }
+    if (repo.remindersEnabled) {
+      for (final TripMilestone milestone in trip.milestones) {
+        if (!milestone.done &&
+            !milestone.dueDate.isAfter(today) &&
+            actions.length < 4) {
+          actions.add('准备 · ${milestone.title}');
+        }
+      }
+    }
+    return Card(
+      color: colors.surfaceContainerHighest,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => TripDetailPage(tripId: trip.id),
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      inTrip ? '今日行动 · ${trip.title}' : '下一次行动 · ${trip.title}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: text.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  const Icon(Icons.chevron_right),
+                ],
+              ),
+              const SizedBox(height: 6),
+              if (actions.isEmpty)
+                Text(
+                  inTrip ? '今天没有未完成事项，享受旅程吧。' : '已准备好，打开行程继续完善计划。',
+                  style: text.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                )
+              else
+                ...actions.map(
+                  (String action) => Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.radio_button_unchecked,
+                          size: 16,
+                          color: colors.primary,
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(child: Text(action, style: text.bodySmall)),
+                      ],
+                    ),
+                  ),
+                ),
             ],
           ),
         ),

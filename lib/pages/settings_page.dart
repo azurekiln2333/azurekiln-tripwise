@@ -151,6 +151,15 @@ class SettingsPage extends StatelessWidget {
             trailing: const Icon(Icons.chevron_right),
             onTap: () => _showFeedback(context),
           ),
+          SwitchListTile(
+            secondary: const Icon(Icons.notifications_active_outlined),
+            title: const Text('本地提醒状态'),
+            subtitle: Text(
+              repo.remindersEnabled ? '应用内显示截止日期和逾期提醒' : '已关闭应用内提醒提示',
+            ),
+            value: repo.remindersEnabled,
+            onChanged: repo.setRemindersEnabled,
+          ),
           const Divider(height: 1),
           const _SettingsSectionTitle('数据管理'),
           ListTile(

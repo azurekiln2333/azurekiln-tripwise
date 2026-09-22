@@ -387,6 +387,26 @@ void main() {
     expect(restored.trips.single.currencyRates.single.quote, 'JPY');
   });
 
+  test('reminder preference persists and legacy defaults to enabled', () async {
+    final AppRepository repo = AppRepository();
+    await repo.load();
+    repo.setRemindersEnabled(false);
+    expect(repo.remindersEnabled, isFalse);
+
+    final AppRepository restored = AppRepository();
+    await restored.load();
+    expect(await restored.importJson(repo.exportJson()), isNull);
+    expect(restored.remindersEnabled, isFalse);
+
+    final AppRepository legacy = AppRepository();
+    await legacy.load();
+    expect(
+      await legacy.importJson('{"version":1,"trips":[],"favorites":[]}'),
+      isNull,
+    );
+    expect(legacy.remindersEnabled, isTrue);
+  });
+
   test('export and import round trip preserves trips and favorites', () async {
     final AppRepository source = AppRepository();
     await source.load();

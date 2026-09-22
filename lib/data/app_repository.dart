@@ -25,6 +25,7 @@ class AppRepository extends ChangeNotifier {
   List<Trip> _trips = <Trip>[];
   List<TripTemplate> _templates = <TripTemplate>[];
   final Set<String> _favoriteIds = <String>{};
+  bool _remindersEnabled = true;
   bool _loaded = false;
   bool _persisted = false;
 
@@ -33,6 +34,7 @@ class AppRepository extends ChangeNotifier {
   List<Trip> get trips => List<Trip>.unmodifiable(_trips);
   List<TripTemplate> get templates =>
       List<TripTemplate>.unmodifiable(_templates);
+  bool get remindersEnabled => _remindersEnabled;
   List<Destination> get destinations =>
       List<Destination>.unmodifiable(_destinations);
 
@@ -52,6 +54,12 @@ class AppRepository extends ChangeNotifier {
     if (!_favoriteIds.add(destinationId)) {
       _favoriteIds.remove(destinationId);
     }
+    _notifyAndPersist();
+  }
+
+  void setRemindersEnabled(bool enabled) {
+    if (_remindersEnabled == enabled) return;
+    _remindersEnabled = enabled;
     _notifyAndPersist();
   }
 
@@ -729,6 +737,7 @@ class AppRepository extends ChangeNotifier {
       'trips': _trips.map((Trip t) => t.toJson()).toList(),
       'templates': _templates.map((TripTemplate t) => t.toJson()).toList(),
       'favorites': _favoriteIds.toList(),
+      'remindersEnabled': _remindersEnabled,
     };
     return pretty
         ? const JsonEncoder.withIndent('  ').convert(payload)
@@ -748,6 +757,10 @@ class AppRepository extends ChangeNotifier {
       }
       if (rawTemplates != null && rawTemplates is! List<dynamic>) {
         return '模板数据格式错误';
+      }
+      final dynamic rawReminders = decoded['remindersEnabled'];
+      if (rawReminders != null && rawReminders is! bool) {
+        return '提醒设置格式错误';
       }
       final List<Trip> importedTrips = <Trip>[];
       final Set<String> ids = <String>{};
@@ -789,6 +802,7 @@ class AppRepository extends ChangeNotifier {
 
       _trips = importedTrips;
       _templates = importedTemplates;
+      if (rawReminders is bool) _remindersEnabled = rawReminders;
       _favoriteIds
         ..clear()
         ..addAll(importedFavorites);
@@ -825,6 +839,7 @@ class AppRepository extends ChangeNotifier {
               (dynamic j) => TripTemplate.fromJson(j as Map<String, dynamic>),
             )
             .toList();
+        _remindersEnabled = decoded['remindersEnabled'] as bool? ?? true;
         _favoriteIds
           ..clear()
           ..addAll(
