@@ -281,6 +281,42 @@ void main() {
     },
   );
 
+  test(
+    'preparation milestones generate idempotently and persist state',
+    () async {
+      final AppRepository repo = AppRepository();
+      await repo.load();
+      final Trip trip = repo.createTrip(
+        title: '准备测试',
+        destination: '西安',
+        startDate: DateTime(2026, 10, 20),
+        endDate: DateTime(2026, 10, 22),
+      );
+      repo.addDefaultMilestones(trip.id);
+      repo.addDefaultMilestones(trip.id);
+      expect(trip.milestones.length, 5);
+      expect(trip.milestones.first.kind, MilestoneKind.document);
+      repo.toggleMilestone(trip.id, trip.milestones.first.id);
+      expect(trip.milestones.first.done, isTrue);
+
+      final AppRepository restored = AppRepository();
+      await restored.load();
+      expect(await restored.importJson(repo.exportJson()), isNull);
+      expect(restored.trips.single.milestones.length, 5);
+      expect(restored.trips.single.milestones.first.done, isTrue);
+    },
+  );
+
+  test('legacy export without templates remains importable', () async {
+    final AppRepository repo = AppRepository();
+    await repo.load();
+    expect(
+      await repo.importJson('{"version":1,"trips":[],"favorites":[]}'),
+      isNull,
+    );
+    expect(repo.templates, isEmpty);
+  });
+
   test('export and import round trip preserves trips and favorites', () async {
     final AppRepository source = AppRepository();
     await source.load();

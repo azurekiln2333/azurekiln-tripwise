@@ -85,6 +85,40 @@ String moodLabel(Mood mood) {
   }
 }
 
+String milestoneKindLabel(MilestoneKind kind) {
+  switch (kind) {
+    case MilestoneKind.document:
+      return '证件';
+    case MilestoneKind.visa:
+      return '签证';
+    case MilestoneKind.insurance:
+      return '保险';
+    case MilestoneKind.payment:
+      return '支付';
+    case MilestoneKind.departure:
+      return '出发';
+    case MilestoneKind.custom:
+      return '自定义';
+  }
+}
+
+IconData milestoneKindIcon(MilestoneKind kind) {
+  switch (kind) {
+    case MilestoneKind.document:
+      return Icons.badge_outlined;
+    case MilestoneKind.visa:
+      return Icons.assignment_outlined;
+    case MilestoneKind.insurance:
+      return Icons.shield_outlined;
+    case MilestoneKind.payment:
+      return Icons.account_balance_wallet_outlined;
+    case MilestoneKind.departure:
+      return Icons.flight_takeoff_outlined;
+    case MilestoneKind.custom:
+      return Icons.flag_outlined;
+  }
+}
+
 /// 行程详情:行程单(按天)、预订、待办、行李、预算、日记 + 同行人。
 class TripDetailPage extends StatelessWidget {
   const TripDetailPage({required this.tripId, super.key});
@@ -106,7 +140,7 @@ class TripDetailPage extends StatelessWidget {
       );
     }
     return DefaultTabController(
-      length: 6,
+      length: 7,
       child: Scaffold(
         appBar: AppBar(
           title: Text(trip.title),
@@ -174,6 +208,7 @@ class TripDetailPage extends StatelessWidget {
               Tab(text: '行李'),
               Tab(text: '预算'),
               Tab(text: '日记'),
+              Tab(text: '准备'),
             ],
           ),
         ),
@@ -189,6 +224,7 @@ class TripDetailPage extends StatelessWidget {
                   _PackingTab(tripId: tripId),
                   _BudgetHost(tripId: tripId),
                   _JournalTab(tripId: tripId),
+                  _PreparationTab(tripId: tripId),
                 ],
               ),
             ),
@@ -238,6 +274,267 @@ class _MembersBar extends StatelessWidget {
             ),
         ],
       ),
+    );
+  }
+}
+
+// ---------- 出发准备 ----------
+
+class _PreparationTab extends StatelessWidget {
+  const _PreparationTab({required this.tripId});
+
+  final String tripId;
+
+  Future<void> _addDialog(BuildContext context, Trip trip) async {
+    final (String, DateTime, MilestoneKind, String?)? input =
+        await showDialog<(String, DateTime, MilestoneKind, String?)>(
+          context: context,
+          builder: (_) => _MilestoneDialog(initialDate: trip.startDate),
+        );
+    if (input == null || !context.mounted) return;
+    AppScope.of(context).addMilestone(
+      trip.id,
+      title: input.$1,
+      dueDate: input.$2,
+      kind: input.$3,
+      note: input.$4,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final AppRepository repo = AppScope.of(context);
+    final Trip trip = repo.tripById(tripId)!;
+    final ColorScheme colors = Theme.of(context).colorScheme;
+    final TextTheme text = Theme.of(context).textTheme;
+    final int done = trip.milestones.where((TripMilestone m) => m.done).length;
+    final DateTime today = DateTime.now().withoutTime();
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                trip.milestones.isEmpty
+                    ? '出发准备清单'
+                    : '已完成 $done / ${trip.milestones.length} 项',
+                style: text.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+              ),
+            ),
+            IconButton(
+              tooltip: '添加准备事项',
+              icon: const Icon(Icons.add_circle_outline),
+              onPressed: () => _addDialog(context, trip),
+            ),
+          ],
+        ),
+        if (trip.milestones.isEmpty)
+          Card(
+            color: colors.primaryContainer,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('把证件、签证、保险和出发检查集中在这里。'),
+                  const SizedBox(height: 12),
+                  FilledButton.tonalIcon(
+                    onPressed: () => repo.addDefaultMilestones(trip.id),
+                    icon: const Icon(Icons.auto_awesome_outlined),
+                    label: const Text('生成基础清单'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        if (trip.milestones.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: LinearProgressIndicator(
+              value: done / trip.milestones.length,
+              minHeight: 7,
+            ),
+          ),
+          const SizedBox(height: 10),
+          ...trip.milestones.map((TripMilestone milestone) {
+            final bool overdue =
+                !milestone.done && milestone.dueDate.isBefore(today);
+            return Dismissible(
+              key: ValueKey<String>(milestone.id),
+              direction: DismissDirection.endToStart,
+              background: Container(
+                alignment: Alignment.centerRight,
+                padding: const EdgeInsets.only(right: 18),
+                color: colors.errorContainer,
+                child: Icon(
+                  Icons.delete_outline,
+                  color: colors.onErrorContainer,
+                ),
+              ),
+              onDismissed: (_) => repo.removeMilestone(trip.id, milestone.id),
+              child: Card(
+                margin: const EdgeInsets.only(bottom: 8),
+                child: CheckboxListTile(
+                  value: milestone.done,
+                  onChanged: (_) => repo.toggleMilestone(trip.id, milestone.id),
+                  controlAffinity: ListTileControlAffinity.leading,
+                  secondary: Icon(
+                    milestoneKindIcon(milestone.kind),
+                    color: overdue ? colors.error : colors.primary,
+                  ),
+                  title: Text(
+                    milestone.title,
+                    style: text.bodyMedium?.copyWith(
+                      decoration: milestone.done
+                          ? TextDecoration.lineThrough
+                          : null,
+                    ),
+                  ),
+                  subtitle: Text(
+                    '${milestoneKindLabel(milestone.kind)} · 截止 ${milestone.dueDate.year}/${milestone.dueDate.month}/${milestone.dueDate.day}'
+                    '${overdue ? ' · 已逾期' : ''}'
+                    '${milestone.note == null ? '' : ' · ${milestone.note}'}',
+                    style: text.labelSmall?.copyWith(
+                      color: overdue ? colors.error : colors.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ),
+            );
+          }),
+        ],
+      ],
+    );
+  }
+}
+
+class _MilestoneDialog extends StatefulWidget {
+  const _MilestoneDialog({required this.initialDate});
+
+  final DateTime initialDate;
+
+  @override
+  State<_MilestoneDialog> createState() => _MilestoneDialogState();
+}
+
+class _MilestoneDialogState extends State<_MilestoneDialog> {
+  final TextEditingController _titleController = TextEditingController();
+  final TextEditingController _noteController = TextEditingController();
+  late DateTime _dueDate;
+  MilestoneKind _kind = MilestoneKind.custom;
+  String? _errorText;
+
+  @override
+  void initState() {
+    super.initState();
+    _dueDate = widget.initialDate.withoutTime();
+  }
+
+  @override
+  void dispose() {
+    _titleController.dispose();
+    _noteController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickDate() async {
+    final DateTime? value = await showDatePicker(
+      context: context,
+      initialDate: _dueDate,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+    );
+    if (value != null) setState(() => _dueDate = value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('添加准备事项'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: _titleController,
+              autofocus: true,
+              decoration: const InputDecoration(
+                labelText: '事项名称',
+                hintText: '例如:确认护照有效期',
+              ),
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<MilestoneKind>(
+              initialValue: _kind,
+              decoration: const InputDecoration(labelText: '事项类型'),
+              items: MilestoneKind.values
+                  .map(
+                    (MilestoneKind kind) => DropdownMenuItem<MilestoneKind>(
+                      value: kind,
+                      child: Text(milestoneKindLabel(kind)),
+                    ),
+                  )
+                  .toList(),
+              onChanged: (MilestoneKind? value) {
+                if (value != null) setState(() => _kind = value);
+              },
+            ),
+            const SizedBox(height: 4),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.event_outlined),
+              title: const Text('截止日期'),
+              subtitle: Text(
+                '${_dueDate.year}/${_dueDate.month}/${_dueDate.day}',
+              ),
+              onTap: _pickDate,
+            ),
+            TextField(
+              controller: _noteController,
+              decoration: const InputDecoration(labelText: '备注(可选)'),
+            ),
+            if (_errorText != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    _errorText!,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          onPressed: () {
+            final String title = _titleController.text.trim();
+            if (title.isEmpty) {
+              setState(() => _errorText = '请填写事项名称');
+              return;
+            }
+            Navigator.of(context).pop((
+              title,
+              _dueDate,
+              _kind,
+              _noteController.text.trim().isEmpty
+                  ? null
+                  : _noteController.text.trim(),
+            ));
+          },
+          child: const Text('保存'),
+        ),
+      ],
     );
   }
 }

@@ -7,6 +7,8 @@ enum ActivityType { sightseeing, transport, food, hotel, shopping, free }
 /// 预订条目类型(机票/酒店/车票/其他)。
 enum BookingType { flight, hotel, train, other }
 
+enum MilestoneKind { document, visa, insurance, payment, departure, custom }
+
 /// 旅行日记心情(1-5,对应一般/还行/开心/惊喜/难忘)。
 enum Mood { okay, fine, happy, surprised, unforgettable }
 
@@ -212,6 +214,45 @@ class JournalEntry {
   );
 }
 
+class TripMilestone {
+  TripMilestone({
+    required this.id,
+    required this.title,
+    required this.dueDate,
+    this.kind = MilestoneKind.custom,
+    this.done = false,
+    this.note,
+  });
+
+  String id;
+  String title;
+  DateTime dueDate;
+  MilestoneKind kind;
+  bool done;
+  String? note;
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'title': title,
+    'dueDate': dueDate.toIso8601String(),
+    'kind': kind.name,
+    'done': done,
+    if (note != null) 'note': note,
+  };
+
+  factory TripMilestone.fromJson(Map<String, dynamic> json) => TripMilestone(
+    id: json['id'] as String,
+    title: json['title'] as String,
+    dueDate: DateTime.parse(json['dueDate'] as String),
+    kind: MilestoneKind.values.firstWhere(
+      (MilestoneKind value) => value.name == json['kind'],
+      orElse: () => MilestoneKind.custom,
+    ),
+    done: json['done'] as bool? ?? false,
+    note: json['note'] as String?,
+  );
+}
+
 class Trip {
   Trip({
     required this.id,
@@ -227,6 +268,7 @@ class Trip {
     List<Expense> expenses = const [],
     List<Booking> bookings = const [],
     List<JournalEntry> journal = const [],
+    List<TripMilestone> milestones = const [],
     List<String> members = const [],
   }) : activities = List<Activity>.of(activities),
        todos = List<Todo>.of(todos),
@@ -234,6 +276,7 @@ class Trip {
        expenses = List<Expense>.of(expenses),
        bookings = List<Booking>.of(bookings),
        journal = List<JournalEntry>.of(journal),
+       milestones = List<TripMilestone>.of(milestones),
        members = List<String>.of(members);
 
   String id;
@@ -249,6 +292,7 @@ class Trip {
   List<Expense> expenses;
   List<Booking> bookings;
   List<JournalEntry> journal;
+  List<TripMilestone> milestones;
   List<String> members;
 
   int get dayCount => endDate.difference(startDate).inDays + 1;
@@ -288,6 +332,7 @@ class Trip {
     'expenses': expenses.map((e) => e.toJson()).toList(),
     'bookings': bookings.map((b) => b.toJson()).toList(),
     'journal': journal.map((j) => j.toJson()).toList(),
+    'milestones': milestones.map((m) => m.toJson()).toList(),
     'members': members,
   };
 
@@ -316,6 +361,9 @@ class Trip {
         .toList(),
     journal: (json['journal'] as List<dynamic>? ?? [])
         .map((j) => JournalEntry.fromJson(j as Map<String, dynamic>))
+        .toList(),
+    milestones: (json['milestones'] as List<dynamic>? ?? [])
+        .map((m) => TripMilestone.fromJson(m as Map<String, dynamic>))
         .toList(),
     members: (json['members'] as List<dynamic>? ?? <dynamic>[])
         .map((dynamic m) => m as String)

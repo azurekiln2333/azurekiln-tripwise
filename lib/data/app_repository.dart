@@ -268,6 +268,76 @@ class AppRepository extends ChangeNotifier {
     );
   }
 
+  void addMilestone(
+    String tripId, {
+    required String title,
+    required DateTime dueDate,
+    MilestoneKind kind = MilestoneKind.custom,
+    String? note,
+  }) {
+    final Trip? trip = tripById(tripId);
+    final String trimmed = title.trim();
+    if (trip == null || trimmed.isEmpty) return;
+    trip.milestones.add(
+      TripMilestone(
+        id: _newId(),
+        title: trimmed,
+        dueDate: dueDate.withoutTime(),
+        kind: kind,
+        note: note?.trim().isEmpty == true ? null : note?.trim(),
+      ),
+    );
+    trip.milestones.sort(
+      (TripMilestone a, TripMilestone b) => a.dueDate.compareTo(b.dueDate),
+    );
+    _notifyAndPersist();
+  }
+
+  void addDefaultMilestones(String tripId) {
+    final Trip? trip = tripById(tripId);
+    if (trip == null) return;
+    final List<(String, int, MilestoneKind)> defaults = [
+      ('确认证件有效期', -14, MilestoneKind.document),
+      ('确认签证/入境要求', -10, MilestoneKind.visa),
+      ('购买或确认旅行保险', -7, MilestoneKind.insurance),
+      ('准备支付方式与少量现金', -3, MilestoneKind.payment),
+      ('出发前最终检查', -1, MilestoneKind.departure),
+    ];
+    for (final (String, int, MilestoneKind) item in defaults) {
+      if (trip.milestones.any((TripMilestone m) => m.title == item.$1)) {
+        continue;
+      }
+      trip.milestones.add(
+        TripMilestone(
+          id: _newId(),
+          title: item.$1,
+          dueDate: trip.startDate.add(Duration(days: item.$2)).withoutTime(),
+          kind: item.$3,
+        ),
+      );
+    }
+    trip.milestones.sort(
+      (TripMilestone a, TripMilestone b) => a.dueDate.compareTo(b.dueDate),
+    );
+    _notifyAndPersist();
+  }
+
+  void toggleMilestone(String tripId, String milestoneId) {
+    final Trip? trip = tripById(tripId);
+    if (trip == null) return;
+    for (final TripMilestone milestone in trip.milestones) {
+      if (milestone.id == milestoneId) milestone.done = !milestone.done;
+    }
+    _notifyAndPersist();
+  }
+
+  void removeMilestone(String tripId, String milestoneId) {
+    tripById(tripId)?.milestones.removeWhere(
+      (TripMilestone milestone) => milestone.id == milestoneId,
+    );
+    _notifyAndPersist();
+  }
+
   // ---------- 行程单 ----------
 
   void addActivity(
