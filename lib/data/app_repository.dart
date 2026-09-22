@@ -596,6 +596,64 @@ class AppRepository extends ChangeNotifier {
     _notifyAndPersist();
   }
 
+  void addTravelDocument(
+    String tripId, {
+    required String kind,
+    required String label,
+    required String value,
+    DateTime? expiry,
+    String? note,
+  }) {
+    final Trip? trip = tripById(tripId);
+    if (trip == null || label.trim().isEmpty || value.trim().isEmpty) return;
+    trip.documents.add(
+      TravelDocument(
+        id: _newId(),
+        kind: kind.trim().isEmpty ? '其他' : kind.trim(),
+        label: label.trim(),
+        value: value.trim(),
+        expiry: expiry?.withoutTime(),
+        note: note?.trim().isEmpty == true ? null : note?.trim(),
+      ),
+    );
+    _notifyAndPersist();
+  }
+
+  void removeTravelDocument(String tripId, String documentId) {
+    tripById(tripId)?.documents.removeWhere(
+      (TravelDocument document) => document.id == documentId,
+    );
+    _notifyAndPersist();
+  }
+
+  void addEmergencyContact(
+    String tripId, {
+    required String name,
+    required String relationship,
+    required String phone,
+    String? note,
+  }) {
+    final Trip? trip = tripById(tripId);
+    if (trip == null || name.trim().isEmpty || phone.trim().isEmpty) return;
+    trip.emergencyContacts.add(
+      EmergencyContact(
+        id: _newId(),
+        name: name.trim(),
+        relationship: relationship.trim(),
+        phone: phone.trim(),
+        note: note?.trim().isEmpty == true ? null : note?.trim(),
+      ),
+    );
+    _notifyAndPersist();
+  }
+
+  void removeEmergencyContact(String tripId, String contactId) {
+    tripById(tripId)?.emergencyContacts.removeWhere(
+      (EmergencyContact contact) => contact.id == contactId,
+    );
+    _notifyAndPersist();
+  }
+
   /// 按分类汇总花费(从高到低)。
   Map<ExpenseCategory, double> expenseBreakdown(String tripId) {
     final Trip? trip = tripById(tripId);

@@ -140,7 +140,7 @@ class TripDetailPage extends StatelessWidget {
       );
     }
     return DefaultTabController(
-      length: 7,
+      length: 8,
       child: Scaffold(
         appBar: AppBar(
           title: Text(trip.title),
@@ -209,6 +209,7 @@ class TripDetailPage extends StatelessWidget {
               Tab(text: '预算'),
               Tab(text: '日记'),
               Tab(text: '准备'),
+              Tab(text: '资料'),
             ],
           ),
         ),
@@ -225,6 +226,7 @@ class TripDetailPage extends StatelessWidget {
                   _BudgetHost(tripId: tripId),
                   _JournalTab(tripId: tripId),
                   _PreparationTab(tripId: tripId),
+                  _TravelInfoTab(tripId: tripId),
                 ],
               ),
             ),
@@ -527,6 +529,419 @@ class _MilestoneDialogState extends State<_MilestoneDialog> {
               title,
               _dueDate,
               _kind,
+              _noteController.text.trim().isEmpty
+                  ? null
+                  : _noteController.text.trim(),
+            ));
+          },
+          child: const Text('保存'),
+        ),
+      ],
+    );
+  }
+}
+
+// ---------- 资料与紧急联系人 ----------
+
+class _TravelInfoTab extends StatefulWidget {
+  const _TravelInfoTab({required this.tripId});
+
+  final String tripId;
+
+  @override
+  State<_TravelInfoTab> createState() => _TravelInfoTabState();
+}
+
+class _TravelInfoTabState extends State<_TravelInfoTab> {
+  final Set<String> _revealed = <String>{};
+
+  Future<void> _addDocument(BuildContext context) async {
+    final (String, String, String, DateTime?, String?)? result =
+        await showDialog<(String, String, String, DateTime?, String?)>(
+          context: context,
+          builder: (_) => const _DocumentDialog(),
+        );
+    if (result == null || !context.mounted) return;
+    AppScope.of(context).addTravelDocument(
+      widget.tripId,
+      kind: result.$1,
+      label: result.$2,
+      value: result.$3,
+      expiry: result.$4,
+      note: result.$5,
+    );
+  }
+
+  Future<void> _addContact(BuildContext context) async {
+    final (String, String, String, String?)? result =
+        await showDialog<(String, String, String, String?)>(
+          context: context,
+          builder: (_) => const _ContactDialog(),
+        );
+    if (result == null || !context.mounted) return;
+    AppScope.of(context).addEmergencyContact(
+      widget.tripId,
+      name: result.$1,
+      relationship: result.$2,
+      phone: result.$3,
+      note: result.$4,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final AppRepository repo = AppScope.of(context);
+    final Trip trip = repo.tripById(widget.tripId)!;
+    final ColorScheme colors = Theme.of(context).colorScheme;
+    final TextTheme text = Theme.of(context).textTheme;
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                '证件与保险',
+                style: text.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+              ),
+            ),
+            IconButton(
+              tooltip: '添加资料',
+              icon: const Icon(Icons.add_circle_outline),
+              onPressed: () => _addDocument(context),
+            ),
+          ],
+        ),
+        Text(
+          '资料只保存在本地，分享短文本不会包含这些内容。',
+          style: text.bodySmall?.copyWith(color: colors.onSurfaceVariant),
+        ),
+        const SizedBox(height: 8),
+        if (trip.documents.isEmpty)
+          const Card(
+            child: ListTile(
+              leading: Icon(Icons.lock_outline),
+              title: Text('还没有敏感资料'),
+              subtitle: Text('可记录护照、签证、保险单号和有效期。'),
+            ),
+          )
+        else
+          ...trip.documents.map(
+            (TravelDocument document) => Dismissible(
+              key: ValueKey<String>(document.id),
+              direction: DismissDirection.endToStart,
+              background: Container(
+                alignment: Alignment.centerRight,
+                padding: const EdgeInsets.only(right: 18),
+                color: colors.errorContainer,
+                child: Icon(
+                  Icons.delete_outline,
+                  color: colors.onErrorContainer,
+                ),
+              ),
+              onDismissed: (_) =>
+                  repo.removeTravelDocument(widget.tripId, document.id),
+              child: Card(
+                margin: const EdgeInsets.only(bottom: 8),
+                child: ListTile(
+                  leading: const Icon(Icons.lock_outline),
+                  title: Text(document.label),
+                  subtitle: Text(
+                    '${document.kind} · ${_revealed.contains(document.id) ? document.value : document.maskedValue}'
+                    '${document.expiry == null ? '' : ' · 有效期 ${document.expiry!.year}/${document.expiry!.month}/${document.expiry!.day}'}',
+                  ),
+                  trailing: IconButton(
+                    tooltip: _revealed.contains(document.id) ? '隐藏内容' : '显示内容',
+                    icon: Icon(
+                      _revealed.contains(document.id)
+                          ? Icons.visibility_off_outlined
+                          : Icons.visibility_outlined,
+                    ),
+                    onPressed: () => setState(() {
+                      if (!_revealed.add(document.id)) {
+                        _revealed.remove(document.id);
+                      }
+                    }),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        const SizedBox(height: 20),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                '紧急联系人',
+                style: text.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+              ),
+            ),
+            IconButton(
+              tooltip: '添加联系人',
+              icon: const Icon(Icons.person_add_alt_1_outlined),
+              onPressed: () => _addContact(context),
+            ),
+          ],
+        ),
+        if (trip.emergencyContacts.isEmpty)
+          const Card(
+            child: ListTile(
+              leading: Icon(Icons.contact_phone_outlined),
+              title: Text('还没有紧急联系人'),
+              subtitle: Text('建议添加家人、领队或保险救援电话。'),
+            ),
+          )
+        else
+          ...trip.emergencyContacts.map(
+            (EmergencyContact contact) => Dismissible(
+              key: ValueKey<String>(contact.id),
+              direction: DismissDirection.endToStart,
+              background: Container(
+                alignment: Alignment.centerRight,
+                padding: const EdgeInsets.only(right: 18),
+                color: colors.errorContainer,
+                child: Icon(
+                  Icons.delete_outline,
+                  color: colors.onErrorContainer,
+                ),
+              ),
+              onDismissed: (_) =>
+                  repo.removeEmergencyContact(widget.tripId, contact.id),
+              child: Card(
+                margin: const EdgeInsets.only(bottom: 8),
+                child: ListTile(
+                  leading: const Icon(Icons.contact_phone_outlined),
+                  title: Text('${contact.name} · ${contact.relationship}'),
+                  subtitle: Text(_maskedPhone(contact.phone)),
+                  trailing: const Icon(Icons.chevron_right),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  String _maskedPhone(String value) {
+    final String trimmed = value.trim();
+    if (trimmed.length <= 4) return '••••';
+    return '${trimmed.substring(0, 3)}••••${trimmed.substring(trimmed.length - 2)}';
+  }
+}
+
+class _DocumentDialog extends StatefulWidget {
+  const _DocumentDialog();
+
+  @override
+  State<_DocumentDialog> createState() => _DocumentDialogState();
+}
+
+class _DocumentDialogState extends State<_DocumentDialog> {
+  final TextEditingController _kindController = TextEditingController(
+    text: '护照',
+  );
+  final TextEditingController _labelController = TextEditingController();
+  final TextEditingController _valueController = TextEditingController();
+  final TextEditingController _noteController = TextEditingController();
+  DateTime? _expiry;
+  String? _errorText;
+
+  @override
+  void dispose() {
+    _kindController.dispose();
+    _labelController.dispose();
+    _valueController.dispose();
+    _noteController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickExpiry() async {
+    final DateTime? value = await showDatePicker(
+      context: context,
+      initialDate: _expiry ?? DateTime.now(),
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+    );
+    if (value != null) setState(() => _expiry = value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('添加敏感资料'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: _kindController,
+              decoration: const InputDecoration(labelText: '类型'),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _labelController,
+              decoration: const InputDecoration(
+                labelText: '名称',
+                hintText: '例如:我的护照',
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _valueController,
+              obscureText: true,
+              decoration: const InputDecoration(labelText: '号码/保单号'),
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.event_outlined),
+              title: const Text('有效期(可选)'),
+              subtitle: Text(
+                _expiry == null
+                    ? '未设置'
+                    : '${_expiry!.year}/${_expiry!.month}/${_expiry!.day}',
+              ),
+              onTap: _pickExpiry,
+            ),
+            TextField(
+              controller: _noteController,
+              decoration: const InputDecoration(labelText: '备注(可选)'),
+            ),
+            if (_errorText != null)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    _errorText!,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          onPressed: () {
+            final String label = _labelController.text.trim();
+            final String value = _valueController.text.trim();
+            if (label.isEmpty || value.isEmpty) {
+              setState(() => _errorText = '请填写名称和号码');
+              return;
+            }
+            Navigator.of(context).pop((
+              _kindController.text.trim(),
+              label,
+              value,
+              _expiry,
+              _noteController.text.trim().isEmpty
+                  ? null
+                  : _noteController.text.trim(),
+            ));
+          },
+          child: const Text('保存'),
+        ),
+      ],
+    );
+  }
+}
+
+class _ContactDialog extends StatefulWidget {
+  const _ContactDialog();
+
+  @override
+  State<_ContactDialog> createState() => _ContactDialogState();
+}
+
+class _ContactDialogState extends State<_ContactDialog> {
+  final TextEditingController _nameController = TextEditingController();
+  final TextEditingController _relationshipController = TextEditingController();
+  final TextEditingController _phoneController = TextEditingController();
+  final TextEditingController _noteController = TextEditingController();
+  String? _errorText;
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _relationshipController.dispose();
+    _phoneController.dispose();
+    _noteController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('添加紧急联系人'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: _nameController,
+              autofocus: true,
+              decoration: const InputDecoration(labelText: '姓名'),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _relationshipController,
+              decoration: const InputDecoration(
+                labelText: '关系',
+                hintText: '例如:家人/领队',
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _phoneController,
+              keyboardType: TextInputType.phone,
+              decoration: const InputDecoration(labelText: '电话'),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _noteController,
+              decoration: const InputDecoration(labelText: '备注(可选)'),
+            ),
+            if (_errorText != null)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    _errorText!,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          onPressed: () {
+            final String name = _nameController.text.trim();
+            final String phone = _phoneController.text.trim();
+            if (name.isEmpty || phone.isEmpty) {
+              setState(() => _errorText = '请填写姓名和电话');
+              return;
+            }
+            Navigator.of(context).pop((
+              name,
+              _relationshipController.text.trim().isEmpty
+                  ? '联系人'
+                  : _relationshipController.text.trim(),
+              phone,
               _noteController.text.trim().isEmpty
                   ? null
                   : _noteController.text.trim(),

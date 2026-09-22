@@ -1,13 +1,30 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../models/models.dart';
 import '../widgets/app_scope.dart';
+import '../widgets/common.dart';
 
 class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key});
 
   Future<void> _showExport(BuildContext context) async {
-    final String json = AppScope.of(context).exportJson();
+    final AppRepository repo = AppScope.of(context);
+    final int sensitiveCount = repo.trips.fold<int>(
+      0,
+      (int total, Trip trip) =>
+          total + trip.documents.length + trip.emergencyContacts.length,
+    );
+    if (sensitiveCount > 0) {
+      final bool proceed = await confirmDialog(
+        context,
+        title: '导出敏感资料',
+        content: '备份中包含 $sensitiveCount 条证件或紧急联系人信息，请妥善保管。仍要继续吗?',
+        confirmLabel: '继续导出',
+      );
+      if (!proceed || !context.mounted) return;
+    }
+    final String json = repo.exportJson();
     await showDialog<void>(
       context: context,
       builder: (BuildContext dialogContext) => AlertDialog(

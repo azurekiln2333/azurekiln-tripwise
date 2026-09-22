@@ -134,6 +134,83 @@ class CurrencyRate {
   );
 }
 
+class TravelDocument {
+  TravelDocument({
+    required this.id,
+    required this.kind,
+    required this.label,
+    required this.value,
+    this.expiry,
+    this.note,
+  });
+
+  String id;
+  String kind;
+  String label;
+  String value;
+  DateTime? expiry;
+  String? note;
+
+  String get maskedValue {
+    final String trimmed = value.trim();
+    if (trimmed.length <= 4) return '••••';
+    return '${trimmed.substring(0, 2)}••••${trimmed.substring(trimmed.length - 2)}';
+  }
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'kind': kind,
+    'label': label,
+    'value': value,
+    if (expiry != null) 'expiry': expiry!.toIso8601String(),
+    if (note != null) 'note': note,
+  };
+
+  factory TravelDocument.fromJson(Map<String, dynamic> json) => TravelDocument(
+    id: json['id'] as String,
+    kind: json['kind'] as String,
+    label: json['label'] as String,
+    value: json['value'] as String,
+    expiry: json['expiry'] == null
+        ? null
+        : DateTime.parse(json['expiry'] as String),
+    note: json['note'] as String?,
+  );
+}
+
+class EmergencyContact {
+  EmergencyContact({
+    required this.id,
+    required this.name,
+    required this.relationship,
+    required this.phone,
+    this.note,
+  });
+
+  String id;
+  String name;
+  String relationship;
+  String phone;
+  String? note;
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'relationship': relationship,
+    'phone': phone,
+    if (note != null) 'note': note,
+  };
+
+  factory EmergencyContact.fromJson(Map<String, dynamic> json) =>
+      EmergencyContact(
+        id: json['id'] as String,
+        name: json['name'] as String,
+        relationship: json['relationship'] as String,
+        phone: json['phone'] as String,
+        note: json['note'] as String?,
+      );
+}
+
 /// 行程中的一笔花费。
 class Expense {
   Expense({
@@ -373,6 +450,8 @@ class Trip {
     List<TripMilestone> milestones = const [],
     List<Settlement> settlements = const [],
     List<CurrencyRate> currencyRates = const [],
+    List<TravelDocument> documents = const [],
+    List<EmergencyContact> emergencyContacts = const [],
     List<String> members = const [],
   }) : activities = List<Activity>.of(activities),
        todos = List<Todo>.of(todos),
@@ -383,6 +462,8 @@ class Trip {
        milestones = List<TripMilestone>.of(milestones),
        settlements = List<Settlement>.of(settlements),
        currencyRates = List<CurrencyRate>.of(currencyRates),
+       documents = List<TravelDocument>.of(documents),
+       emergencyContacts = List<EmergencyContact>.of(emergencyContacts),
        members = List<String>.of(members);
 
   String id;
@@ -401,6 +482,8 @@ class Trip {
   List<TripMilestone> milestones;
   List<Settlement> settlements;
   List<CurrencyRate> currencyRates;
+  List<TravelDocument> documents;
+  List<EmergencyContact> emergencyContacts;
   List<String> members;
 
   int get dayCount => endDate.difference(startDate).inDays + 1;
@@ -443,6 +526,8 @@ class Trip {
     'milestones': milestones.map((m) => m.toJson()).toList(),
     'settlements': settlements.map((s) => s.toJson()).toList(),
     'currencyRates': currencyRates.map((r) => r.toJson()).toList(),
+    'documents': documents.map((d) => d.toJson()).toList(),
+    'emergencyContacts': emergencyContacts.map((c) => c.toJson()).toList(),
     'members': members,
   };
 
@@ -480,6 +565,12 @@ class Trip {
         .toList(),
     currencyRates: (json['currencyRates'] as List<dynamic>? ?? [])
         .map((r) => CurrencyRate.fromJson(r as Map<String, dynamic>))
+        .toList(),
+    documents: (json['documents'] as List<dynamic>? ?? [])
+        .map((d) => TravelDocument.fromJson(d as Map<String, dynamic>))
+        .toList(),
+    emergencyContacts: (json['emergencyContacts'] as List<dynamic>? ?? [])
+        .map((c) => EmergencyContact.fromJson(c as Map<String, dynamic>))
         .toList(),
     members: (json['members'] as List<dynamic>? ?? <dynamic>[])
         .map((dynamic m) => m as String)

@@ -407,6 +407,41 @@ void main() {
     expect(legacy.remindersEnabled, isTrue);
   });
 
+  test(
+    'sensitive travel documents and emergency contacts stay masked and persist',
+    () async {
+      final AppRepository repo = AppRepository();
+      await repo.load();
+      final Trip trip = repo.createTrip(
+        title: '资料测试',
+        destination: '大阪',
+        startDate: DateTime(2026, 10, 1),
+        endDate: DateTime(2026, 10, 2),
+      );
+      repo.addTravelDocument(
+        trip.id,
+        kind: '护照',
+        label: '我的护照',
+        value: 'E12345678',
+        expiry: DateTime(2030, 1, 1),
+      );
+      repo.addEmergencyContact(
+        trip.id,
+        name: '家人',
+        relationship: '父亲',
+        phone: '13800138000',
+      );
+      expect(trip.documents.single.maskedValue, 'E1••••78');
+      expect(trip.emergencyContacts.single.phone, '13800138000');
+
+      final AppRepository restored = AppRepository();
+      await restored.load();
+      expect(await restored.importJson(repo.exportJson()), isNull);
+      expect(restored.trips.single.documents.single.value, 'E12345678');
+      expect(restored.trips.single.emergencyContacts.single.name, '家人');
+    },
+  );
+
   test('export and import round trip preserves trips and favorites', () async {
     final AppRepository source = AppRepository();
     await source.load();
