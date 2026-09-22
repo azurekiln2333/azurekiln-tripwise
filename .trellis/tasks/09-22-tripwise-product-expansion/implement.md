@@ -1,0 +1,52 @@
+# 执行计划
+
+## Batch 1: Planning workspace
+
+- [ ] Add backward-compatible calendar projection and trip template/duplicate repository operations.
+- [ ] Add activity reorder/cross-day move and overlap detection service.
+- [ ] Add list/calendar/template UI and regression tests.
+- [ ] Run format, analyze and tests; commit `feat: add trip planning workspace`.
+
+## Batch 2: Preparation and daily execution
+
+- [ ] Add milestones, departure checklist and deterministic today view records.
+- [ ] Add local reminder status and settings controls with platform-safe fallback.
+- [ ] Add UI states and repository/service/widget tests; commit `feat: add trip preparation tools`.
+
+## Batch 3: Finance and settlement
+
+- [ ] Add payer/participant shares, integer-cent split calculation and settlements.
+- [ ] Add manual currency/rate records and richer budget report.
+- [ ] Add finance UI and rounding/edge-case tests; commit `feat: add shared trip finance`.
+
+## Batch 4: Documents, memories and sharing
+
+- [ ] Add masked travel documents, insurance and emergency contacts.
+- [ ] Add media references, journey statistics, complete share bundle and export warnings.
+- [ ] Add settings/privacy UI and import/export tests; commit `feat: add travel records and memories`.
+
+## Batch 5: Local intelligence
+
+- [ ] Add deterministic conflict explanations, packing/finance risk suggestions and itinerary compression/comfort actions.
+- [ ] Add agent actions and widget coverage; commit `feat: expand local trip intelligence`.
+
+## Batch 6: Sync and provider contracts
+
+- [ ] Add sync state, local operation queue and conflict review model.
+- [ ] Add backend client contracts and only then extend the separate Node server endpoints/smoke tests.
+- [ ] Commit Flutter and backend independently with `feat: add trip sync foundation`.
+
+## Validation Gate
+
+- `dart format lib test`
+- `flutter analyze`
+- `flutter test --no-pub`
+- `npm run smoke` in `D:\MyNewProjects\azurekiln-tripwise-server`
+- `flutter build hap --debug` after HarmonyOS changes
+- `git diff --check` and clean status in both repositories
+
+## Commit Rules
+
+- Each batch is a separate Conventional Commit.
+- Never mix Flutter and backend files in one commit.
+- Do not commit generated build output or fake external-service data.

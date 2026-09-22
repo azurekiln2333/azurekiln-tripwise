@@ -1,0 +1,4 @@
+
+{"file":".trellis/spec/frontend/index.md","reason":"Frontend package and quality-check entrypoint for Flutter UI work."}
+{"file":".trellis/spec/frontend/harmonyos-build.md","reason":"Required HAP/Hvigor validation contract when platform files change."}
+{"file":".trellis/spec/guides/cross-layer-thinking-guide.md","reason":"Required for repository, client service, native bridge and backend contract changes."}

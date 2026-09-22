@@ -1,0 +1,4 @@
+
+{"file":".trellis/spec/frontend/quality-guidelines.md","reason":"Frontend quality and test review checklist."}
+{"file":".trellis/spec/frontend/harmonyos-build.md","reason":"HAP build and wrapper verification requirements."}
+{"file":".trellis/spec/guides/code-reuse-thinking-guide.md","reason":"Avoid duplicating repository and formatter logic while adding feature modules."}
