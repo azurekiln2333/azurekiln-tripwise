@@ -9,9 +9,9 @@
 
 ## Batch 2: Preparation and daily execution
 
-- [ ] Add milestones, departure checklist and deterministic today view records.
-- [ ] Add local reminder status and settings controls with platform-safe fallback.
-- [ ] Add UI states and repository/service/widget tests; commit `feat: add trip preparation tools`.
+- [x] Add milestones, departure checklist and deterministic due/overdue state.
+- [ ] Add a dedicated today view and optional system reminder controls with platform-safe fallback.
+- [x] Add UI states and repository/service/widget tests; commit `feat: add trip preparation tools`.
 
 ## Batch 3: Finance and settlement
 
