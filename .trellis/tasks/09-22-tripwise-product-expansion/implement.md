@@ -2,10 +2,10 @@
 
 ## Batch 1: Planning workspace
 
-- [ ] Add backward-compatible calendar projection and trip template/duplicate repository operations.
-- [ ] Add activity reorder/cross-day move and overlap detection service.
-- [ ] Add list/calendar/template UI and regression tests.
-- [ ] Run format, analyze and tests; commit `feat: add trip planning workspace`.
+- [x] Add backward-compatible calendar projection and trip template/duplicate repository operations.
+- [x] Add activity reorder/cross-day move and overlap detection service.
+- [x] Add list/calendar/template UI and regression tests.
+- [x] Run format, analyze and tests; commit `feat: add trip planning workspace`.
 
 ## Batch 2: Preparation and daily execution
 
