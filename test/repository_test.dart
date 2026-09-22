@@ -5,6 +5,7 @@ import 'package:tripwise/data/app_repository.dart';
 import 'package:tripwise/models/models.dart';
 import 'package:tripwise/services/trip_finance_service.dart';
 import 'package:tripwise/services/trip_planner_service.dart';
+import 'package:tripwise/services/trip_share_service.dart';
 
 void main() {
   setUp(() {
@@ -519,5 +520,60 @@ void main() {
 
     expect(await repo.importJson('{"trips":[invalid]}'), isNotNull);
     expect(repo.trips.single.title, '保留测试');
+  });
+
+  test('share service creates statistics and excludes sensitive data by default', () async {
+    final AppRepository repo = AppRepository();
+    await repo.load();
+    final Trip trip = repo.createTrip(
+      title: '分享测试',
+      destination: '成都',
+      startDate: DateTime(2026, 10, 1),
+      endDate: DateTime(2026, 10, 3),
+    );
+    repo.addActivity(trip.id, 0, '宽窄巷子', null);
+    repo.addTravelDocument(
+      trip.id,
+      kind: '护照',
+      label: '护照',
+      value: 'E12345678',
+    );
+    repo.addJournalEntry(trip.id, dayIndex: 0, text: '吃到了好吃的火锅');
+    final TripStatistics report = TripShareService.statistics(trip);
+    expect(report.days, 3);
+    expect(report.activityCount, 1);
+    expect(report.journalCount, 1);
+    expect(TripShareService.shortText(trip), contains('成都'));
+    expect(TripShareService.fullText(trip), contains('宽窄巷子'));
+
+    final String bundle = TripShareService.encodeBundle(trip);
+    expect(bundle, contains('tripwise-trip-share'));
+    expect(bundle, contains('sensitiveDataOmitted'));
+    expect(bundle, isNot(contains('E12345678')));
+    final TripShareBundle decoded = TripShareService.decodeBundle(bundle);
+    expect(decoded.trip.documents, isEmpty);
+    expect(decoded.trip.title, '分享测试');
+  });
+
+  test('share bundle can explicitly include sensitive data', () async {
+    final AppRepository repo = AppRepository();
+    await repo.load();
+    final Trip trip = repo.createTrip(
+      title: '敏感分享测试',
+      destination: '厦门',
+      startDate: DateTime(2026, 10, 1),
+      endDate: DateTime(2026, 10, 1),
+    );
+    repo.addTravelDocument(
+      trip.id,
+      kind: '保险',
+      label: '保单',
+      value: 'POLICY-42',
+    );
+    final TripShareBundle decoded = TripShareService.decodeBundle(
+      TripShareService.encodeBundle(trip, includeSensitive: true),
+    );
+    expect(decoded.includesSensitive, isTrue);
+    expect(decoded.trip.documents.single.value, 'POLICY-42');
   });
 }
