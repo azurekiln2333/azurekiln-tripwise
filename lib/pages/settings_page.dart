@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../models/models.dart';
+import '../services/trip_share_service.dart';
 import '../widgets/app_scope.dart';
 import '../widgets/common.dart';
 
@@ -98,6 +99,65 @@ class SettingsPage extends StatelessWidget {
     ).showSnackBar(SnackBar(content: Text(error ?? '数据导入成功')));
   }
 
+  Future<void> _showImportShareBundle(BuildContext context) async {
+    final TextEditingController controller = TextEditingController();
+    final String? content = await showDialog<String>(
+      context: context,
+      builder: (BuildContext dialogContext) => AlertDialog(
+        title: const Text('导入分享包'),
+        content: SizedBox(
+          width: 520,
+          child: TextField(
+            controller: controller,
+            maxLines: 12,
+            decoration: const InputDecoration(
+              hintText: '粘贴行程分享包 JSON',
+              alignLabelWithHint: true,
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(controller.text),
+            child: const Text('校验'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (content == null || !context.mounted) return;
+
+    TripShareBundle bundle;
+    try {
+      bundle = TripShareService.decodeBundle(content);
+    } on FormatException catch (error) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(error.message.toString())),
+        );
+      }
+      return;
+    }
+    final bool proceed = await confirmDialog(
+      context,
+      title: '确认导入行程',
+      content:
+          '将新增「${bundle.trip.title}」· ${bundle.trip.destination}，不会覆盖已有行程。'
+          '${bundle.includesSensitive ? '\n\n该分享包包含证件或紧急联系人，请确认来源可信。' : ''}',
+      confirmLabel: '确认导入',
+    );
+    if (!proceed || !context.mounted) return;
+    final String? error = await AppScope.of(context).importShareBundle(content);
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(error ?? '分享包导入成功')),
+    );
+  }
+
   Future<void> _showFeedback(BuildContext context) async {
     final TextEditingController controller = TextEditingController();
     final String? feedback = await showDialog<String>(
@@ -192,6 +252,13 @@ class SettingsPage extends StatelessWidget {
             subtitle: const Text('粘贴 JSON 备份并恢复行程与收藏'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => _showImport(context),
+          ),
+          ListTile(
+            leading: const Icon(Icons.move_to_inbox_outlined),
+            title: const Text('导入行程分享包'),
+            subtitle: const Text('校验后新增单个行程，不覆盖已有数据'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => _showImportShareBundle(context),
           ),
           ListTile(
             leading: const Icon(Icons.storage_outlined),

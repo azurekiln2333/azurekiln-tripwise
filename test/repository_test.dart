@@ -576,4 +576,24 @@ void main() {
     expect(decoded.includesSensitive, isTrue);
     expect(decoded.trip.documents.single.value, 'POLICY-42');
   });
+
+  test('share bundle import confirms by validation and never overwrites', () async {
+    final AppRepository source = AppRepository();
+    await source.load();
+    final Trip sourceTrip = source.createTrip(
+      title: '可分享行程',
+      destination: '西安',
+      startDate: DateTime(2026, 11, 1),
+      endDate: DateTime(2026, 11, 2),
+    );
+    final String bundle = TripShareService.encodeBundle(sourceTrip);
+
+    final AppRepository target = AppRepository();
+    await target.load();
+    expect(await target.importShareBundle(bundle), isNull);
+    expect(target.trips.single.title, '可分享行程');
+    expect(await target.importShareBundle(bundle), contains('同 ID'));
+    expect(target.trips, hasLength(1));
+    expect(await target.importShareBundle('{"format":"bad"}'), isNotNull);
+  });
 }

@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import '../models/models.dart';
 import '../services/trip_finance_service.dart';
 import '../services/storage_bridge.dart';
+import '../services/trip_share_service.dart';
 import 'seed_data.dart';
 
 /// 全局数据仓库:持有行程、收藏与目的地库,负责增删改查、统计与 JSON 持久化。
@@ -896,6 +897,30 @@ class AppRepository extends ChangeNotifier {
       return '备份内容不是有效的 JSON';
     } catch (_) {
       return '备份内容无法识别';
+    }
+  }
+
+  /// 校验并追加单行程分享包,永不覆盖已有行程。
+  Future<String?> importShareBundle(String content) async {
+    try {
+      final TripShareBundle bundle = TripShareService.decodeBundle(content);
+      final Trip trip = bundle.trip;
+      if (trip.id.trim().isEmpty || trip.title.trim().isEmpty) {
+        return '分享包中的行程缺少必要信息';
+      }
+      if (trip.destination.trim().isEmpty || trip.endDate.isBefore(trip.startDate)) {
+        return '分享包中的行程日期或目的地无效';
+      }
+      if (tripById(trip.id) != null) {
+        return '当前已有同 ID 行程,为避免覆盖未导入';
+      }
+      _trips.add(trip);
+      _notifyAndPersist();
+      return null;
+    } on FormatException catch (error) {
+      return error.message.toString();
+    } catch (_) {
+      return '分享包无法识别';
     }
   }
 
