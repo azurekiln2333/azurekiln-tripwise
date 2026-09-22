@@ -742,6 +742,32 @@ class AppRepository extends ChangeNotifier {
     _notifyAndPersist();
   }
 
+  // ---------- 回忆媒体 ----------
+
+  void addMediaReference(
+    String tripId, {
+    required int dayIndex,
+    required String uri,
+    String? caption,
+  }) {
+    final Trip? trip = tripById(tripId);
+    if (trip == null || uri.trim().isEmpty) return;
+    trip.media.add(
+      MediaReference(
+        id: _newId(),
+        dayIndex: dayIndex.clamp(0, trip.dayCount - 1),
+        uri: uri.trim(),
+        caption: caption?.trim().isEmpty == true ? null : caption?.trim(),
+      ),
+    );
+    _notifyAndPersist();
+  }
+
+  void removeMediaReference(String tripId, String mediaId) {
+    tripById(tripId)?.media.removeWhere((MediaReference item) => item.id == mediaId);
+    _notifyAndPersist();
+  }
+
   // ---------- 同行人 ----------
 
   void setMembers(String tripId, List<String> members) {

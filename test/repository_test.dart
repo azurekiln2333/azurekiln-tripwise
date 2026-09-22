@@ -442,6 +442,33 @@ void main() {
     },
   );
 
+  test('media references persist without embedding media bytes', () async {
+    final AppRepository repo = AppRepository();
+    await repo.load();
+    final Trip trip = repo.createTrip(
+      title: '回忆测试',
+      destination: '青岛',
+      startDate: DateTime(2026, 10, 1),
+      endDate: DateTime(2026, 10, 2),
+    );
+    repo.addMediaReference(
+      trip.id,
+      dayIndex: 1,
+      uri: 'content://media/external/images/42',
+      caption: '海边日落',
+    );
+
+    final String json = repo.exportJson();
+    expect(json, contains('content://media/external/images/42'));
+    expect(json, isNot(contains('base64')));
+
+    final AppRepository restored = AppRepository();
+    await restored.load();
+    expect(await restored.importJson(json), isNull);
+    expect(restored.trips.single.media.single.dayIndex, 1);
+    expect(restored.trips.single.media.single.caption, '海边日落');
+  });
+
   test('export and import round trip preserves trips and favorites', () async {
     final AppRepository source = AppRepository();
     await source.load();

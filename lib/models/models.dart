@@ -393,6 +393,41 @@ class JournalEntry {
   );
 }
 
+/// 回忆中的媒体引用。只保存本地 URI 或平台媒体标识,不把二进制复制进备份。
+class MediaReference {
+  MediaReference({
+    required this.id,
+    required this.dayIndex,
+    required this.uri,
+    this.caption,
+    DateTime? createdAt,
+  }) : createdAt = createdAt ?? DateTime.now();
+
+  String id;
+  int dayIndex;
+  String uri;
+  String? caption;
+  DateTime createdAt;
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'dayIndex': dayIndex,
+    'uri': uri,
+    if (caption != null) 'caption': caption,
+    'createdAt': createdAt.toIso8601String(),
+  };
+
+  factory MediaReference.fromJson(Map<String, dynamic> json) => MediaReference(
+    id: json['id'] as String,
+    dayIndex: (json['dayIndex'] as num?)?.round() ?? 0,
+    uri: json['uri'] as String,
+    caption: json['caption'] as String?,
+    createdAt: json['createdAt'] == null
+        ? null
+        : DateTime.parse(json['createdAt'] as String),
+  );
+}
+
 class TripMilestone {
   TripMilestone({
     required this.id,
@@ -447,6 +482,7 @@ class Trip {
     List<Expense> expenses = const [],
     List<Booking> bookings = const [],
     List<JournalEntry> journal = const [],
+    List<MediaReference> media = const [],
     List<TripMilestone> milestones = const [],
     List<Settlement> settlements = const [],
     List<CurrencyRate> currencyRates = const [],
@@ -459,6 +495,7 @@ class Trip {
        expenses = List<Expense>.of(expenses),
        bookings = List<Booking>.of(bookings),
        journal = List<JournalEntry>.of(journal),
+       media = List<MediaReference>.of(media),
        milestones = List<TripMilestone>.of(milestones),
        settlements = List<Settlement>.of(settlements),
        currencyRates = List<CurrencyRate>.of(currencyRates),
@@ -479,6 +516,7 @@ class Trip {
   List<Expense> expenses;
   List<Booking> bookings;
   List<JournalEntry> journal;
+  List<MediaReference> media;
   List<TripMilestone> milestones;
   List<Settlement> settlements;
   List<CurrencyRate> currencyRates;
@@ -523,6 +561,7 @@ class Trip {
     'expenses': expenses.map((e) => e.toJson()).toList(),
     'bookings': bookings.map((b) => b.toJson()).toList(),
     'journal': journal.map((j) => j.toJson()).toList(),
+    'media': media.map((m) => m.toJson()).toList(),
     'milestones': milestones.map((m) => m.toJson()).toList(),
     'settlements': settlements.map((s) => s.toJson()).toList(),
     'currencyRates': currencyRates.map((r) => r.toJson()).toList(),
@@ -556,6 +595,9 @@ class Trip {
         .toList(),
     journal: (json['journal'] as List<dynamic>? ?? [])
         .map((j) => JournalEntry.fromJson(j as Map<String, dynamic>))
+        .toList(),
+    media: (json['media'] as List<dynamic>? ?? [])
+        .map((m) => MediaReference.fromJson(m as Map<String, dynamic>))
         .toList(),
     milestones: (json['milestones'] as List<dynamic>? ?? [])
         .map((m) => TripMilestone.fromJson(m as Map<String, dynamic>))
