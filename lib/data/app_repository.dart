@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 
 import '../models/models.dart';
+import '../services/trip_finance_service.dart';
 import '../services/storage_bridge.dart';
 import 'seed_data.dart';
 
@@ -498,8 +499,11 @@ class AppRepository extends ChangeNotifier {
     String tripId,
     String title,
     double amount,
-    ExpenseCategory category,
-  ) {
+    ExpenseCategory category, {
+    String currency = 'CNY',
+    String? payer,
+    List<String> participants = const <String>[],
+  }) {
     final Trip? trip = tripById(tripId);
     if (trip == null || title.trim().isEmpty || amount <= 0) return;
     trip.expenses.add(
@@ -508,6 +512,11 @@ class AppRepository extends ChangeNotifier {
         title: title.trim(),
         amount: amount,
         category: category,
+        currency: currency.trim().isEmpty
+            ? 'CNY'
+            : currency.trim().toUpperCase(),
+        payer: payer?.trim().isEmpty == true ? null : payer?.trim(),
+        allocations: TripFinanceService.splitEqually(amount, participants),
       ),
     );
     _notifyAndPersist();
@@ -515,6 +524,67 @@ class AppRepository extends ChangeNotifier {
 
   void removeExpense(String tripId, String expenseId) {
     tripById(tripId)?.expenses.removeWhere((Expense e) => e.id == expenseId);
+    _notifyAndPersist();
+  }
+
+  void splitExpenseEqually(
+    String tripId,
+    String expenseId, {
+    required String payer,
+    required List<String> participants,
+  }) {
+    final Trip? trip = tripById(tripId);
+    if (trip == null) return;
+    for (final Expense expense in trip.expenses) {
+      if (expense.id == expenseId) {
+        final List<String> people = <String>{
+          payer.trim(),
+          ...participants.map((String value) => value.trim()),
+        }.where((String value) => value.isNotEmpty).toList();
+        if (people.isEmpty) return;
+        expense
+          ..payer = payer.trim().isEmpty ? '我' : payer.trim()
+          ..allocations = TripFinanceService.splitEqually(
+            expense.amount,
+            people,
+          );
+        _notifyAndPersist();
+        return;
+      }
+    }
+  }
+
+  List<SettlementSuggestion> settlementSuggestions(String tripId) {
+    final Trip? trip = tripById(tripId);
+    return trip == null
+        ? const <SettlementSuggestion>[]
+        : TripFinanceService.suggestions(trip);
+  }
+
+  void addCurrencyRate(
+    String tripId, {
+    required String base,
+    required String quote,
+    required double rate,
+  }) {
+    final Trip? trip = tripById(tripId);
+    if (trip == null || rate <= 0) return;
+    final String from = base.trim().toUpperCase();
+    final String to = quote.trim().toUpperCase();
+    if (from.isEmpty || to.isEmpty || from == to) return;
+    trip.currencyRates.removeWhere(
+      (CurrencyRate item) => item.base == from && item.quote == to,
+    );
+    trip.currencyRates.add(
+      CurrencyRate(id: _newId(), base: from, quote: to, rate: rate),
+    );
+    _notifyAndPersist();
+  }
+
+  void removeCurrencyRate(String tripId, String rateId) {
+    tripById(
+      tripId,
+    )?.currencyRates.removeWhere((CurrencyRate rate) => rate.id == rateId);
     _notifyAndPersist();
   }
 

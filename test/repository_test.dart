@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tripwise/data/app_repository.dart';
 import 'package:tripwise/models/models.dart';
+import 'package:tripwise/services/trip_finance_service.dart';
 import 'package:tripwise/services/trip_planner_service.dart';
 
 void main() {
@@ -315,6 +316,75 @@ void main() {
       isNull,
     );
     expect(repo.templates, isEmpty);
+  });
+
+  test('finance split rounds integer cents and suggests settlements', () async {
+    final List<ExpenseAllocation> allocation = TripFinanceService.splitEqually(
+      100,
+      <String>['我', '小王', '小李'],
+    );
+    expect(allocation.map((ExpenseAllocation item) => item.amountCents), [
+      3334,
+      3333,
+      3333,
+    ]);
+    expect(
+      allocation.fold<int>(
+        0,
+        (int sum, ExpenseAllocation item) => sum + item.amountCents,
+      ),
+      10000,
+    );
+
+    final AppRepository repo = AppRepository();
+    await repo.load();
+    final Trip trip = repo.createTrip(
+      title: '分账测试',
+      destination: '成都',
+      startDate: DateTime(2026, 10, 1),
+      endDate: DateTime(2026, 10, 2),
+    );
+    repo.addExpense(
+      trip.id,
+      '晚餐',
+      100,
+      ExpenseCategory.food,
+      payer: '我',
+      participants: <String>['我', '小王', '小李'],
+    );
+    final List<SettlementSuggestion> suggestions = repo.settlementSuggestions(
+      trip.id,
+    );
+    expect(suggestions.length, 2);
+    expect(
+      suggestions.every((SettlementSuggestion item) => item.from != item.to),
+      isTrue,
+    );
+    expect(
+      suggestions.fold<int>(
+        0,
+        (int sum, SettlementSuggestion item) => sum + item.amountCents,
+      ),
+      6666,
+    );
+  });
+
+  test('manual currency rates persist with the trip', () async {
+    final AppRepository repo = AppRepository();
+    await repo.load();
+    final Trip trip = repo.createTrip(
+      title: '汇率测试',
+      destination: '东京',
+      startDate: DateTime(2026, 10, 1),
+      endDate: DateTime(2026, 10, 2),
+    );
+    repo.addCurrencyRate(trip.id, base: 'cny', quote: 'jpy', rate: 20.5);
+    expect(trip.currencyRates.single.base, 'CNY');
+    expect(trip.currencyRates.single.rate, 20.5);
+    final AppRepository restored = AppRepository();
+    await restored.load();
+    expect(await restored.importJson(repo.exportJson()), isNull);
+    expect(restored.trips.single.currencyRates.single.quote, 'JPY');
   });
 
   test('export and import round trip preserves trips and favorites', () async {

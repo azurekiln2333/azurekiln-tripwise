@@ -46,6 +46,94 @@ class PackItem {
 
 enum ExpenseCategory { transport, hotel, food, ticket, shopping, other }
 
+class ExpenseAllocation {
+  ExpenseAllocation({required this.member, required this.amountCents});
+
+  String member;
+  int amountCents;
+
+  Map<String, dynamic> toJson() => {
+    'member': member,
+    'amountCents': amountCents,
+  };
+
+  factory ExpenseAllocation.fromJson(Map<String, dynamic> json) =>
+      ExpenseAllocation(
+        member: json['member'] as String,
+        amountCents: (json['amountCents'] as num).round(),
+      );
+}
+
+class Settlement {
+  Settlement({
+    required this.id,
+    required this.from,
+    required this.to,
+    required this.amountCents,
+    this.currency = 'CNY',
+    this.done = false,
+  });
+
+  String id;
+  String from;
+  String to;
+  int amountCents;
+  String currency;
+  bool done;
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'from': from,
+    'to': to,
+    'amountCents': amountCents,
+    'currency': currency,
+    'done': done,
+  };
+
+  factory Settlement.fromJson(Map<String, dynamic> json) => Settlement(
+    id: json['id'] as String,
+    from: json['from'] as String,
+    to: json['to'] as String,
+    amountCents: (json['amountCents'] as num).round(),
+    currency: json['currency'] as String? ?? 'CNY',
+    done: json['done'] as bool? ?? false,
+  );
+}
+
+class CurrencyRate {
+  CurrencyRate({
+    required this.id,
+    required this.base,
+    required this.quote,
+    required this.rate,
+    DateTime? updatedAt,
+  }) : updatedAt = updatedAt ?? DateTime.now();
+
+  String id;
+  String base;
+  String quote;
+  double rate;
+  DateTime updatedAt;
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'base': base,
+    'quote': quote,
+    'rate': rate,
+    'updatedAt': updatedAt.toIso8601String(),
+  };
+
+  factory CurrencyRate.fromJson(Map<String, dynamic> json) => CurrencyRate(
+    id: json['id'] as String,
+    base: json['base'] as String,
+    quote: json['quote'] as String,
+    rate: (json['rate'] as num).toDouble(),
+    updatedAt: json['updatedAt'] == null
+        ? null
+        : DateTime.parse(json['updatedAt'] as String),
+  );
+}
+
 /// 行程中的一笔花费。
 class Expense {
   Expense({
@@ -53,18 +141,27 @@ class Expense {
     required this.title,
     required this.amount,
     required this.category,
-  });
+    this.currency = 'CNY',
+    this.payer,
+    List<ExpenseAllocation> allocations = const [],
+  }) : allocations = List<ExpenseAllocation>.of(allocations);
 
   String id;
   String title;
   double amount;
   ExpenseCategory category;
+  String currency;
+  String? payer;
+  List<ExpenseAllocation> allocations;
 
   Map<String, dynamic> toJson() => {
     'id': id,
     'title': title,
     'amount': amount,
     'category': category.name,
+    'currency': currency,
+    if (payer != null) 'payer': payer,
+    'allocations': allocations.map((a) => a.toJson()).toList(),
   };
 
   factory Expense.fromJson(Map<String, dynamic> json) => Expense(
@@ -75,6 +172,11 @@ class Expense {
       (ExpenseCategory c) => c.name == json['category'],
       orElse: () => ExpenseCategory.other,
     ),
+    currency: json['currency'] as String? ?? 'CNY',
+    payer: json['payer'] as String?,
+    allocations: (json['allocations'] as List<dynamic>? ?? [])
+        .map((a) => ExpenseAllocation.fromJson(a as Map<String, dynamic>))
+        .toList(),
   );
 }
 
@@ -269,6 +371,8 @@ class Trip {
     List<Booking> bookings = const [],
     List<JournalEntry> journal = const [],
     List<TripMilestone> milestones = const [],
+    List<Settlement> settlements = const [],
+    List<CurrencyRate> currencyRates = const [],
     List<String> members = const [],
   }) : activities = List<Activity>.of(activities),
        todos = List<Todo>.of(todos),
@@ -277,6 +381,8 @@ class Trip {
        bookings = List<Booking>.of(bookings),
        journal = List<JournalEntry>.of(journal),
        milestones = List<TripMilestone>.of(milestones),
+       settlements = List<Settlement>.of(settlements),
+       currencyRates = List<CurrencyRate>.of(currencyRates),
        members = List<String>.of(members);
 
   String id;
@@ -293,6 +399,8 @@ class Trip {
   List<Booking> bookings;
   List<JournalEntry> journal;
   List<TripMilestone> milestones;
+  List<Settlement> settlements;
+  List<CurrencyRate> currencyRates;
   List<String> members;
 
   int get dayCount => endDate.difference(startDate).inDays + 1;
@@ -333,6 +441,8 @@ class Trip {
     'bookings': bookings.map((b) => b.toJson()).toList(),
     'journal': journal.map((j) => j.toJson()).toList(),
     'milestones': milestones.map((m) => m.toJson()).toList(),
+    'settlements': settlements.map((s) => s.toJson()).toList(),
+    'currencyRates': currencyRates.map((r) => r.toJson()).toList(),
     'members': members,
   };
 
@@ -364,6 +474,12 @@ class Trip {
         .toList(),
     milestones: (json['milestones'] as List<dynamic>? ?? [])
         .map((m) => TripMilestone.fromJson(m as Map<String, dynamic>))
+        .toList(),
+    settlements: (json['settlements'] as List<dynamic>? ?? [])
+        .map((s) => Settlement.fromJson(s as Map<String, dynamic>))
+        .toList(),
+    currencyRates: (json['currencyRates'] as List<dynamic>? ?? [])
+        .map((r) => CurrencyRate.fromJson(r as Map<String, dynamic>))
         .toList(),
     members: (json['members'] as List<dynamic>? ?? <dynamic>[])
         .map((dynamic m) => m as String)

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/models.dart';
+import '../services/trip_finance_service.dart';
 import '../widgets/app_scope.dart';
 
 String expenseMoney(double v) =>
@@ -47,13 +48,38 @@ class BudgetTab extends StatelessWidget {
   final Trip trip;
 
   Future<void> _addExpense(BuildContext context) async {
-    final (String title, double amount, ExpenseCategory category)? result =
-        await showDialog<(String, double, ExpenseCategory)>(
+    final (String, double, ExpenseCategory, String, List<String>)? result =
+        await showDialog<
+          (String, double, ExpenseCategory, String, List<String>)
+        >(
           context: context,
-          builder: (BuildContext context) => const _ExpenseDialog(),
+          builder: (BuildContext context) =>
+              _ExpenseDialog(members: trip.members),
         );
     if (result == null || !context.mounted) return;
-    AppScope.of(context).addExpense(trip.id, result.$1, result.$2, result.$3);
+    AppScope.of(context).addExpense(
+      trip.id,
+      result.$1,
+      result.$2,
+      result.$3,
+      payer: result.$4,
+      participants: result.$5,
+    );
+  }
+
+  Future<void> _addRate(BuildContext context) async {
+    final (String, String, double)? result =
+        await showDialog<(String, String, double)>(
+          context: context,
+          builder: (_) => const _CurrencyRateDialog(),
+        );
+    if (result == null || !context.mounted) return;
+    AppScope.of(context).addCurrencyRate(
+      trip.id,
+      base: result.$1,
+      quote: result.$2,
+      rate: result.$3,
+    );
   }
 
   @override
@@ -123,13 +149,27 @@ class BudgetTab extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 12),
-        FilledButton.tonalIcon(
-          onPressed: () => _addExpense(context),
-          icon: const Icon(Icons.add),
-          label: const Text('记一笔'),
+        Row(
+          children: [
+            Expanded(
+              child: FilledButton.tonalIcon(
+                onPressed: () => _addExpense(context),
+                icon: const Icon(Icons.add),
+                label: const Text('记一笔'),
+              ),
+            ),
+            const SizedBox(width: 10),
+            IconButton.filledTonal(
+              tooltip: '添加手动汇率',
+              onPressed: () => _addRate(context),
+              icon: const Icon(Icons.currency_exchange),
+            ),
+          ],
         ),
         const SizedBox(height: 12),
         _CategoryBreakdown(trip: trip),
+        _SettlementCard(trip: trip),
+        if (trip.currencyRates.isNotEmpty) _CurrencyRateCard(trip: trip),
         const SizedBox(height: 4),
         if (trip.expenses.isEmpty)
           Padding(
@@ -161,17 +201,107 @@ class BudgetTab extends StatelessWidget {
                 leading: Icon(expenseIcon(e.category), color: colors.primary),
                 title: Text(e.title),
                 subtitle: Text(
-                  expenseLabel(e.category),
+                  '${expenseLabel(e.category)} · ${e.currency}'
+                  '${e.payer == null ? '' : ' · 付款人 ${e.payer}'}'
+                  '${e.allocations.isEmpty ? '' : ' · 已分摊'}',
                   style: text.labelSmall,
                 ),
                 trailing: Text(
-                  '¥${expenseMoney(e.amount)}',
+                  '${e.currency} ${expenseMoney(e.amount)}',
                   style: text.titleSmall?.copyWith(fontWeight: FontWeight.w600),
                 ),
               ),
             ),
           ),
       ],
+    );
+  }
+}
+
+class _SettlementCard extends StatelessWidget {
+  const _SettlementCard({required this.trip});
+
+  final Trip trip;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppRepository repo = AppScope.of(context);
+    final List<SettlementSuggestion> suggestions = repo.settlementSuggestions(
+      trip.id,
+    );
+    if (suggestions.isEmpty) return const SizedBox.shrink();
+    final TextTheme text = Theme.of(context).textTheme;
+    return Card(
+      margin: const EdgeInsets.only(top: 12),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'AA 分账建议（仅 CNY）',
+              style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 6),
+            ...suggestions.map(
+              (SettlementSuggestion suggestion) => ListTile(
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                leading: const Icon(Icons.swap_horiz_outlined),
+                title: Text('${suggestion.from} → ${suggestion.to}'),
+                trailing: Text(
+                  '¥${(suggestion.amountCents / 100).toStringAsFixed(2)}',
+                  style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CurrencyRateCard extends StatelessWidget {
+  const _CurrencyRateCard({required this.trip});
+
+  final Trip trip;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppRepository repo = AppScope.of(context);
+    final TextTheme text = Theme.of(context).textTheme;
+    return Card(
+      margin: const EdgeInsets.only(top: 12),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '手动汇率',
+              style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 4),
+            Text('仅作为你的记录，不代表实时汇率。', style: text.labelSmall),
+            ...trip.currencyRates.map(
+              (CurrencyRate rate) => ListTile(
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                title: Text('${rate.base}/${rate.quote} = ${rate.rate}'),
+                subtitle: Text(
+                  '更新于 ${rate.updatedAt.month}/${rate.updatedAt.day}',
+                ),
+                trailing: IconButton(
+                  tooltip: '删除汇率',
+                  icon: const Icon(Icons.delete_outline),
+                  onPressed: () => repo.removeCurrencyRate(trip.id, rate.id),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -239,7 +369,9 @@ class _CategoryBreakdown extends StatelessWidget {
 }
 
 class _ExpenseDialog extends StatefulWidget {
-  const _ExpenseDialog();
+  const _ExpenseDialog({required this.members});
+
+  final List<String> members;
 
   @override
   State<_ExpenseDialog> createState() => _ExpenseDialogState();
@@ -249,7 +381,15 @@ class _ExpenseDialogState extends State<_ExpenseDialog> {
   final TextEditingController _titleController = TextEditingController();
   final TextEditingController _amountController = TextEditingController();
   ExpenseCategory _category = ExpenseCategory.food;
+  String _payer = '我';
+  late List<String> _participants;
   String? _errorText;
+
+  @override
+  void initState() {
+    super.initState();
+    _participants = <String>{'我', ...widget.members}.toList();
+  }
 
   @override
   void dispose() {
@@ -265,7 +405,9 @@ class _ExpenseDialogState extends State<_ExpenseDialog> {
       setState(() => _errorText = '请填写项目名称和大于 0 的金额');
       return;
     }
-    Navigator.of(context).pop((title, amount, _category));
+    Navigator.of(
+      context,
+    ).pop((title, amount, _category, _payer, _participants));
   }
 
   @override
@@ -313,6 +455,50 @@ class _ExpenseDialogState extends State<_ExpenseDialog> {
                   )
                   .toList(),
             ),
+            const SizedBox(height: 14),
+            DropdownButtonFormField<String>(
+              initialValue: _payer,
+              decoration: const InputDecoration(labelText: '付款人'),
+              items: _participants
+                  .map(
+                    (String member) => DropdownMenuItem<String>(
+                      value: member,
+                      child: Text(member),
+                    ),
+                  )
+                  .toList(),
+              onChanged: (String? value) {
+                if (value != null) setState(() => _payer = value);
+              },
+            ),
+            const SizedBox(height: 10),
+            Text('参与分摊的人', style: text.labelLarge),
+            const SizedBox(height: 4),
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              children: _participants
+                  .map(
+                    (String member) => FilterChip(
+                      label: Text(member),
+                      selected: _participants.contains(member),
+                      onSelected: (bool selected) {
+                        if (selected) return;
+                        if (_participants.length <= 1) return;
+                        setState(() {
+                          _participants.remove(member);
+                          if (_payer == member) _payer = _participants.first;
+                        });
+                      },
+                    ),
+                  )
+                  .toList(),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '未配置参与人时，这笔费用只记在付款人名下。',
+              style: text.labelSmall?.copyWith(color: colors.onSurfaceVariant),
+            ),
             if (_errorText != null) ...[
               const SizedBox(height: 10),
               Text(
@@ -330,6 +516,104 @@ class _ExpenseDialogState extends State<_ExpenseDialog> {
         ),
         FilledButton(
           onPressed: () => _submit(context),
+          child: const Text('保存'),
+        ),
+      ],
+    );
+  }
+}
+
+class _CurrencyRateDialog extends StatefulWidget {
+  const _CurrencyRateDialog();
+
+  @override
+  State<_CurrencyRateDialog> createState() => _CurrencyRateDialogState();
+}
+
+class _CurrencyRateDialogState extends State<_CurrencyRateDialog> {
+  final TextEditingController _baseController = TextEditingController(
+    text: 'CNY',
+  );
+  final TextEditingController _quoteController = TextEditingController(
+    text: 'JPY',
+  );
+  final TextEditingController _rateController = TextEditingController();
+  String? _errorText;
+
+  @override
+  void dispose() {
+    _baseController.dispose();
+    _quoteController.dispose();
+    _rateController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('添加手动汇率'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _baseController,
+                  decoration: const InputDecoration(labelText: '基准币种'),
+                ),
+              ),
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 8),
+                child: Text('/'),
+              ),
+              Expanded(
+                child: TextField(
+                  controller: _quoteController,
+                  decoration: const InputDecoration(labelText: '目标币种'),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _rateController,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: const InputDecoration(labelText: '汇率'),
+          ),
+          if (_errorText != null)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  _errorText!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ),
+            ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          onPressed: () {
+            final String base = _baseController.text.trim().toUpperCase();
+            final String quote = _quoteController.text.trim().toUpperCase();
+            final double? rate = double.tryParse(_rateController.text.trim());
+            if (base.isEmpty ||
+                quote.isEmpty ||
+                base == quote ||
+                rate == null ||
+                rate <= 0) {
+              setState(() => _errorText = '请填写不同币种和大于 0 的汇率');
+              return;
+            }
+            Navigator.of(context).pop((base, quote, rate));
+          },
           child: const Text('保存'),
         ),
       ],
