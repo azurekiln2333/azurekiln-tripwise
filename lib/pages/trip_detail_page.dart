@@ -7,8 +7,10 @@ import '../services/trip_planner_service.dart';
 import '../widgets/app_scope.dart';
 import '../widgets/common.dart';
 import '../services/platform_bridge.dart';
+import '../services/trip_share_service.dart';
 import 'trip_budget_tab.dart';
 import 'trip_edit_page.dart';
+import 'trip_memories_tab.dart';
 
 String activityTypeLabel(ActivityType type) {
   switch (type) {
@@ -140,7 +142,7 @@ class TripDetailPage extends StatelessWidget {
       );
     }
     return DefaultTabController(
-      length: 8,
+      length: 9,
       child: Scaffold(
         appBar: AppBar(
           title: Text(trip.title),
@@ -148,31 +150,7 @@ class TripDetailPage extends StatelessWidget {
             IconButton(
               tooltip: '复制分享文本',
               icon: const Icon(Icons.ios_share_outlined),
-              onPressed: () async {
-                final String content = tripShareText(trip);
-                bool shared = false;
-                try {
-                  await PlatformBridge.shareText(
-                    title: trip.title,
-                    text: content,
-                  );
-                  shared = true;
-                } on MissingPluginException {
-                  // 非 HarmonyOS 平台使用剪贴板作为分享降级。
-                } on PlatformException {
-                  // 系统分享面板取消或不可用时仍保留文本复制能力。
-                }
-                if (!shared) {
-                  await Clipboard.setData(ClipboardData(text: content));
-                }
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context)
-                    ..hideCurrentSnackBar()
-                    ..showSnackBar(
-                      SnackBar(content: Text(shared ? '已打开系统分享面板' : '行程文本已复制')),
-                    );
-                }
-              },
+              onPressed: () => showTripShareOptions(context, trip),
             ),
             IconButton(
               tooltip: '编辑行程',
@@ -210,6 +188,7 @@ class TripDetailPage extends StatelessWidget {
               Tab(text: '日记'),
               Tab(text: '准备'),
               Tab(text: '资料'),
+              Tab(text: '回忆'),
             ],
           ),
         ),
@@ -227,6 +206,7 @@ class TripDetailPage extends StatelessWidget {
                   _JournalTab(tripId: tripId),
                   _PreparationTab(tripId: tripId),
                   _TravelInfoTab(tripId: tripId),
+                  MemoriesTab(tripId: tripId),
                 ],
               ),
             ),
@@ -234,6 +214,61 @@ class TripDetailPage extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+Future<void> showTripShareOptions(BuildContext context, Trip trip) async {
+  final String? choice = await showModalBottomSheet<String>(
+    context: context,
+    showDragHandle: true,
+    builder: (BuildContext sheetContext) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ListTile(
+            leading: const Icon(Icons.short_text_outlined),
+            title: const Text('短摘要'),
+            subtitle: const Text('适合聊天窗口快速分享'),
+            onTap: () => Navigator.of(sheetContext).pop('short'),
+          ),
+          ListTile(
+            leading: const Icon(Icons.subject_outlined),
+            title: const Text('完整文本'),
+            subtitle: const Text('包含每日安排、统计和回忆文字'),
+            onTap: () => Navigator.of(sheetContext).pop('full'),
+          ),
+          ListTile(
+            leading: const Icon(Icons.data_object_outlined),
+            title: const Text('安全分享包'),
+            subtitle: const Text('JSON 格式，默认不包含证件和紧急联系人'),
+            onTap: () => Navigator.of(sheetContext).pop('bundle'),
+          ),
+        ],
+      ),
+    ),
+  );
+  if (choice == null || !context.mounted) return;
+  final String content = switch (choice) {
+    'short' => TripShareService.shortText(trip),
+    'bundle' => TripShareService.encodeBundle(trip),
+    _ => TripShareService.fullText(trip),
+  };
+  bool shared = false;
+  try {
+    await PlatformBridge.shareText(title: trip.title, text: content);
+    shared = true;
+  } on MissingPluginException {
+    // 非 HarmonyOS 平台使用剪贴板作为分享降级。
+  } on PlatformException {
+    // 系统分享面板取消或不可用时仍保留文本复制能力。
+  }
+  if (!shared) await Clipboard.setData(ClipboardData(text: content));
+  if (context.mounted) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(content: Text(shared ? '已打开系统分享面板' : '内容已复制')),
+      );
   }
 }
 
