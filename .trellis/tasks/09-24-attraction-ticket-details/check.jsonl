@@ -1,0 +1,2 @@
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "Verify legacy JSON compatibility and that attachment bytes are never copied into backups."}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "Review the nested ticket data flow and avoid budget or storage boundary regressions."}

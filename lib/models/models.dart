@@ -2,7 +2,15 @@
 library;
 
 /// 行程单条目类型。
-enum ActivityType { sightseeing, transport, food, hotel, shopping, free }
+enum ActivityType {
+  sightseeing,
+  transport,
+  food,
+  hotel,
+  shopping,
+  free,
+  location,
+}
 
 /// 预订条目类型(机票/酒店/车票/其他)。
 enum BookingType { flight, hotel, train, other }
@@ -47,21 +55,30 @@ class PackItem {
 enum ExpenseCategory { transport, hotel, food, ticket, shopping, other }
 
 class ExpenseAllocation {
-  ExpenseAllocation({required this.member, required this.amountCents});
+  ExpenseAllocation({
+    required this.member,
+    required this.amountCents,
+    this.settled = false,
+  });
 
   String member;
   int amountCents;
+  bool settled;
 
   Map<String, dynamic> toJson() => {
     'member': member,
     'amountCents': amountCents,
+    'settled': settled,
   };
 
-  factory ExpenseAllocation.fromJson(Map<String, dynamic> json) =>
-      ExpenseAllocation(
-        member: json['member'] as String,
-        amountCents: (json['amountCents'] as num).round(),
-      );
+  factory ExpenseAllocation.fromJson(
+    Map<String, dynamic> json, {
+    bool legacySettled = false,
+  }) => ExpenseAllocation(
+    member: json['member'] as String,
+    amountCents: (json['amountCents'] as num).round(),
+    settled: json['settled'] as bool? ?? legacySettled,
+  );
 }
 
 class Settlement {
@@ -220,6 +237,10 @@ class Expense {
     required this.category,
     this.currency = 'CNY',
     this.payer,
+    this.transactionAt,
+    this.transactionNumber,
+    this.merchantOrderNumber,
+    this.receiptPhotoPath,
     List<ExpenseAllocation> allocations = const [],
   }) : allocations = List<ExpenseAllocation>.of(allocations);
 
@@ -229,6 +250,10 @@ class Expense {
   ExpenseCategory category;
   String currency;
   String? payer;
+  DateTime? transactionAt;
+  String? transactionNumber;
+  String? merchantOrderNumber;
+  String? receiptPhotoPath;
   List<ExpenseAllocation> allocations;
 
   Map<String, dynamic> toJson() => {
@@ -238,22 +263,108 @@ class Expense {
     'category': category.name,
     'currency': currency,
     if (payer != null) 'payer': payer,
+    if (transactionAt != null)
+      'transactionAt': transactionAt!.toIso8601String(),
+    if (transactionNumber != null) 'transactionNumber': transactionNumber,
+    if (merchantOrderNumber != null) 'merchantOrderNumber': merchantOrderNumber,
+    if (receiptPhotoPath != null) 'receiptPhotoPath': receiptPhotoPath,
     'allocations': allocations.map((a) => a.toJson()).toList(),
   };
 
-  factory Expense.fromJson(Map<String, dynamic> json) => Expense(
-    id: json['id'] as String,
-    title: json['title'] as String,
-    amount: (json['amount'] as num).toDouble(),
-    category: ExpenseCategory.values.firstWhere(
-      (ExpenseCategory c) => c.name == json['category'],
-      orElse: () => ExpenseCategory.other,
-    ),
+  factory Expense.fromJson(Map<String, dynamic> json) {
+    final String payer = json['payer'] as String? ?? '我';
+    return Expense(
+      id: json['id'] as String,
+      title: json['title'] as String,
+      amount: (json['amount'] as num).toDouble(),
+      category: ExpenseCategory.values.firstWhere(
+        (ExpenseCategory c) => c.name == json['category'],
+        orElse: () => ExpenseCategory.other,
+      ),
+      currency: json['currency'] as String? ?? 'CNY',
+      payer: json['payer'] as String?,
+      transactionAt: json['transactionAt'] == null
+          ? null
+          : DateTime.parse(json['transactionAt'] as String),
+      transactionNumber: json['transactionNumber'] as String?,
+      merchantOrderNumber: json['merchantOrderNumber'] as String?,
+      receiptPhotoPath: json['receiptPhotoPath'] as String?,
+      allocations: (json['allocations'] as List<dynamic>? ?? [])
+          .map(
+            (dynamic allocation) => ExpenseAllocation.fromJson(
+              allocation as Map<String, dynamic>,
+              legacySettled: (allocation['member'] as String) == payer,
+            ),
+          )
+          .toList(),
+    );
+  }
+}
+
+/// 景点的门票子信息。图片保存在应用本地 images 目录,这里只保存相对路径。
+class TicketInfo {
+  TicketInfo({
+    this.price,
+    this.currency = 'CNY',
+    this.validFrom,
+    this.validUntil,
+    List<String> photoPaths = const <String>[],
+    this.redemptionCode,
+    this.attachmentUri,
+  }) : photoPaths = List<String>.of(photoPaths);
+
+  double? price;
+  String currency;
+  DateTime? validFrom;
+  DateTime? validUntil;
+  List<String> photoPaths;
+
+  // Retained for older local backups. New UI does not expose either field.
+  String? redemptionCode;
+  String? attachmentUri;
+
+  bool get isEmpty =>
+      price == null &&
+      validFrom == null &&
+      validUntil == null &&
+      photoPaths.isEmpty &&
+      (redemptionCode == null || redemptionCode!.trim().isEmpty) &&
+      (attachmentUri == null || attachmentUri!.trim().isEmpty);
+
+  TicketInfo copy() => TicketInfo(
+    price: price,
+    currency: currency,
+    validFrom: validFrom,
+    validUntil: validUntil,
+    photoPaths: photoPaths,
+    redemptionCode: redemptionCode,
+    attachmentUri: attachmentUri,
+  );
+
+  Map<String, dynamic> toJson() => {
+    if (price != null) 'price': price,
+    'currency': currency,
+    if (validFrom != null) 'validFrom': validFrom!.toIso8601String(),
+    if (validUntil != null) 'validUntil': validUntil!.toIso8601String(),
+    if (photoPaths.isNotEmpty) 'photoPaths': photoPaths,
+    if (redemptionCode != null) 'redemptionCode': redemptionCode,
+    if (attachmentUri != null) 'attachmentUri': attachmentUri,
+  };
+
+  factory TicketInfo.fromJson(Map<String, dynamic> json) => TicketInfo(
+    price: (json['price'] as num?)?.toDouble(),
     currency: json['currency'] as String? ?? 'CNY',
-    payer: json['payer'] as String?,
-    allocations: (json['allocations'] as List<dynamic>? ?? [])
-        .map((a) => ExpenseAllocation.fromJson(a as Map<String, dynamic>))
+    validFrom: json['validFrom'] == null
+        ? null
+        : DateTime.parse(json['validFrom'] as String),
+    validUntil: json['validUntil'] == null
+        ? null
+        : DateTime.parse(json['validUntil'] as String),
+    photoPaths: (json['photoPaths'] as List<dynamic>? ?? const <dynamic>[])
+        .whereType<String>()
         .toList(),
+    redemptionCode: json['redemptionCode'] as String?,
+    attachmentUri: json['attachmentUri'] as String?,
   );
 }
 
@@ -266,6 +377,20 @@ class Activity {
     this.time,
     this.type = ActivityType.sightseeing,
     this.note,
+    this.placeId,
+    this.locationTag,
+    this.description,
+    this.transitMode,
+    this.transitNote,
+    this.fromLocation,
+    this.toLocation,
+    this.vehicleNumber,
+    this.departureTime,
+    this.arrivalTime,
+    this.address,
+    this.checkInTime,
+    this.checkOutTime,
+    this.ticketInfo,
     this.done = false,
   });
 
@@ -275,6 +400,20 @@ class Activity {
   String? time;
   ActivityType type;
   String? note;
+  String? placeId;
+  String? locationTag;
+  String? description;
+  String? transitMode;
+  String? transitNote;
+  String? fromLocation;
+  String? toLocation;
+  String? vehicleNumber;
+  String? departureTime;
+  String? arrivalTime;
+  String? address;
+  String? checkInTime;
+  String? checkOutTime;
+  TicketInfo? ticketInfo;
   bool done;
 
   Map<String, dynamic> toJson() => {
@@ -284,6 +423,21 @@ class Activity {
     if (time != null) 'time': time,
     'type': type.name,
     if (note != null) 'note': note,
+    if (placeId != null) 'placeId': placeId,
+    if (locationTag != null) 'locationTag': locationTag,
+    if (description != null) 'description': description,
+    if (transitMode != null) 'transitMode': transitMode,
+    if (transitNote != null) 'transitNote': transitNote,
+    if (fromLocation != null) 'fromLocation': fromLocation,
+    if (toLocation != null) 'toLocation': toLocation,
+    if (vehicleNumber != null) 'vehicleNumber': vehicleNumber,
+    if (departureTime != null) 'departureTime': departureTime,
+    if (arrivalTime != null) 'arrivalTime': arrivalTime,
+    if (address != null) 'address': address,
+    if (checkInTime != null) 'checkInTime': checkInTime,
+    if (checkOutTime != null) 'checkOutTime': checkOutTime,
+    if (placeId == null && ticketInfo != null && !ticketInfo!.isEmpty)
+      'ticketInfo': ticketInfo!.toJson(),
     'done': done,
   };
 
@@ -297,8 +451,122 @@ class Activity {
       orElse: () => ActivityType.sightseeing,
     ),
     note: json['note'] as String?,
+    placeId: json['placeId'] as String?,
+    locationTag: json['locationTag'] as String?,
+    description: json['description'] as String?,
+    transitMode: json['transitMode'] as String?,
+    transitNote: json['transitNote'] as String?,
+    fromLocation: json['fromLocation'] as String?,
+    toLocation: json['toLocation'] as String?,
+    vehicleNumber: json['vehicleNumber'] as String?,
+    departureTime: json['departureTime'] as String?,
+    arrivalTime: json['arrivalTime'] as String?,
+    address: json['address'] as String?,
+    checkInTime: json['checkInTime'] as String?,
+    checkOutTime: json['checkOutTime'] as String?,
+    ticketInfo: json['ticketInfo'] == null
+        ? null
+        : TicketInfo.fromJson(json['ticketInfo'] as Map<String, dynamic>),
     done: json['done'] as bool? ?? false,
   );
+}
+
+/// 行程内可复用的地点/景点实体。每日 Activity 只保存其 placeId 和当天安排。
+class TripPlace {
+  TripPlace({
+    required this.id,
+    required this.name,
+    required this.type,
+    this.locationTag,
+    this.description,
+    this.address,
+    TicketInfo? ticketInfo,
+  }) : ticketInfo = ticketInfo == null || ticketInfo.isEmpty
+           ? null
+           : ticketInfo.copy();
+
+  String id;
+  String name;
+  ActivityType type;
+  String? locationTag;
+  String? description;
+  String? address;
+  TicketInfo? ticketInfo;
+
+  TripPlace copy() => TripPlace(
+    id: id,
+    name: name,
+    type: type,
+    locationTag: locationTag,
+    description: description,
+    address: address,
+    ticketInfo: ticketInfo,
+  );
+
+  void updateFromActivity(Activity activity) {
+    name = activity.title;
+    type = activity.type;
+    locationTag = activity.locationTag;
+    description = activity.description;
+    address = activity.address;
+    final TicketInfo? info = activity.ticketInfo;
+    ticketInfo = info == null || info.isEmpty ? null : info.copy();
+  }
+
+  void applyTo(Activity activity) {
+    activity
+      ..placeId = id
+      ..title = name
+      ..type = type
+      ..locationTag = locationTag
+      ..description = description
+      ..address = address
+      ..ticketInfo = ticketInfo?.copy();
+  }
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'type': type.name,
+    if (locationTag != null) 'locationTag': locationTag,
+    if (description != null) 'description': description,
+    if (address != null) 'address': address,
+    if (ticketInfo != null && !ticketInfo!.isEmpty)
+      'ticketInfo': ticketInfo!.toJson(),
+  };
+
+  factory TripPlace.fromJson(Map<String, dynamic> json) {
+    final ActivityType parsedType = ActivityType.values.firstWhere(
+      (ActivityType type) => type.name == json['type'],
+      orElse: () => ActivityType.location,
+    );
+    final ActivityType type = switch (parsedType) {
+      ActivityType.location || ActivityType.sightseeing => parsedType,
+      _ => ActivityType.location,
+    };
+    return TripPlace(
+      id: json['id'] as String,
+      name: json['name'] as String,
+      type: type,
+      locationTag: json['locationTag'] as String?,
+      description: json['description'] as String?,
+      address: json['address'] as String?,
+      ticketInfo: json['ticketInfo'] == null
+          ? null
+          : TicketInfo.fromJson(json['ticketInfo'] as Map<String, dynamic>),
+    );
+  }
+
+  factory TripPlace.fromActivity(Activity activity, {required String id}) =>
+      TripPlace(
+        id: id,
+        name: activity.title,
+        type: activity.type,
+        locationTag: activity.locationTag,
+        description: activity.description,
+        address: activity.address,
+        ticketInfo: activity.ticketInfo,
+      );
 }
 
 /// 预订/票务条目:机票、酒店、车票等,记录确认号(TripIt 式归集)。
@@ -477,6 +745,7 @@ class Trip {
     this.note = '',
     this.budget,
     List<Activity> activities = const [],
+    List<TripPlace> places = const [],
     List<Todo> todos = const [],
     List<PackItem> packing = const [],
     List<Expense> expenses = const [],
@@ -490,6 +759,7 @@ class Trip {
     List<EmergencyContact> emergencyContacts = const [],
     List<String> members = const [],
   }) : activities = List<Activity>.of(activities),
+       places = List<TripPlace>.of(places),
        todos = List<Todo>.of(todos),
        packing = List<PackItem>.of(packing),
        expenses = List<Expense>.of(expenses),
@@ -501,7 +771,9 @@ class Trip {
        currencyRates = List<CurrencyRate>.of(currencyRates),
        documents = List<TravelDocument>.of(documents),
        emergencyContacts = List<EmergencyContact>.of(emergencyContacts),
-       members = List<String>.of(members);
+       members = List<String>.of(members) {
+    ensurePlaceCatalog();
+  }
 
   String id;
   String title;
@@ -511,6 +783,7 @@ class Trip {
   String note;
   double? budget;
   List<Activity> activities;
+  List<TripPlace> places;
   List<Todo> todos;
   List<PackItem> packing;
   List<Expense> expenses;
@@ -540,10 +813,72 @@ class Trip {
   List<Activity> activitiesOf(int dayIndex) =>
       activities.where((a) => a.dayIndex == dayIndex).toList();
 
+  TripPlace? placeById(String id) {
+    for (final TripPlace place in places) {
+      if (place.id == id) return place;
+    }
+    return null;
+  }
+
+  TripPlace? placeFor(Activity activity) {
+    final String? id = activity.placeId;
+    return id == null ? null : placeById(id);
+  }
+
+  /// Migrates legacy route entries without merging same-named places.
+  void ensurePlaceCatalog() {
+    final Map<String, TripPlace> uniquePlaces = <String, TripPlace>{};
+    for (final TripPlace place in places) {
+      if (place.id.trim().isNotEmpty) {
+        uniquePlaces.putIfAbsent(place.id, () => place);
+      }
+    }
+    places = uniquePlaces.values.toList();
+
+    for (int index = 0; index < activities.length; index++) {
+      final Activity activity = activities[index];
+      if (!_isPlaceType(activity.type)) continue;
+
+      String placeId = activity.placeId?.trim() ?? '';
+      if (placeId.isEmpty) {
+        placeId = activity.id.isEmpty
+            ? 'legacy-place-$index'
+            : 'place-${activity.id}';
+      }
+      TripPlace? place = placeById(placeId);
+      if (place == null) {
+        final String baseId = placeId;
+        int duplicate = 2;
+        while (placeById(placeId) != null) {
+          placeId = '$baseId-$duplicate';
+          duplicate++;
+        }
+        place = TripPlace.fromActivity(activity, id: placeId);
+        places.add(place);
+      } else if (place.ticketInfo == null && activity.ticketInfo != null) {
+        place.ticketInfo = activity.ticketInfo!.copy();
+      }
+      place.applyTo(activity);
+    }
+  }
+
+  void syncActivitiesFromPlaces() {
+    for (final Activity activity in activities) {
+      final String? id = activity.placeId;
+      if (id == null) continue;
+      placeById(id)?.applyTo(activity);
+    }
+  }
+
+  static bool _isPlaceType(ActivityType type) =>
+      type == ActivityType.location || type == ActivityType.sightseeing;
+
   int get doneActivityCount => activities.where((a) => a.done).length;
 
-  double get spent =>
-      expenses.fold<double>(0, (double sum, Expense e) => sum + e.amount);
+  double get spent => expenses.fold<double>(
+    0,
+    (double sum, Expense expense) => sum + expense.amount,
+  );
 
   double? get remaining => budget == null ? null : budget! - spent;
 
@@ -556,6 +891,7 @@ class Trip {
     'note': note,
     'budget': budget,
     'activities': activities.map((a) => a.toJson()).toList(),
+    if (places.isNotEmpty) 'places': places.map((p) => p.toJson()).toList(),
     'todos': todos.map((t) => t.toJson()).toList(),
     'packing': packing.map((p) => p.toJson()).toList(),
     'expenses': expenses.map((e) => e.toJson()).toList(),
@@ -580,6 +916,9 @@ class Trip {
     budget: (json['budget'] as num?)?.toDouble(),
     activities: (json['activities'] as List<dynamic>? ?? [])
         .map((a) => Activity.fromJson(a as Map<String, dynamic>))
+        .toList(),
+    places: (json['places'] as List<dynamic>? ?? [])
+        .map((p) => TripPlace.fromJson(p as Map<String, dynamic>))
         .toList(),
     todos: (json['todos'] as List<dynamic>? ?? [])
         .map((t) => Todo.fromJson(t as Map<String, dynamic>))

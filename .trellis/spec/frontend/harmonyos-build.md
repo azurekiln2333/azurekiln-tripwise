@@ -58,3 +58,68 @@ set "NODE_EXE=!IDE_ROOT!\tools\node\node.exe"
 set "IDE_ROOT=D:\ProgramFiles\Huawei\DevEco Studio"
 set "NODE_EXE=%IDE_ROOT%\tools\node\node.exe"
 ```
+
+## Scenario: App-Local Image Bridge
+
+### 1. Scope / Trigger
+
+Use this contract when ArkTS copies picker results into the app sandbox, reads
+saved images for Flutter, or removes unreferenced files.
+
+### 2. Signatures
+
+- `fs.openSync(path, mode)` returns a `File` object with numeric `File.fd`.
+- `fs.readSync(fd, buffer, options)` and `fs.copyFileSync(src, dest)` accept
+  numeric descriptors; `fs.closeSync` accepts either a descriptor or `File`.
+- The Flutter bridge exchanges safe relative paths such as
+  `images/<generated-name>`; bytes stay in the app files directory and ZIP.
+
+### 3. Contracts
+
+- Pass `file.fd` to APIs typed for `number`; do not pass the returned `File`
+  object to `readSync` or `copyFileSync`.
+- Close every opened descriptor in `finally`.
+- When a `catch` must rethrow in ArkTS, throw a concrete `Error`, not the
+  caught value whose type may be arbitrary.
+- Cleanup receives references from every saved trip and only removes image
+  files absent from that set after JSON persistence succeeds.
+
+### 4. Validation & Error Matrix
+
+| Condition | Behavior |
+|---|---|
+| Image picker is cancelled | Return an empty path list |
+| Image path is invalid | Return null/false without accessing outside `images/` |
+| File operation fails | Close opened descriptors and return the bridge's failure value |
+| Delete sees an already missing file | Treat it as already removed |
+| Delete fails while the file remains accessible | Report failure; do not claim cleanup succeeded |
+
+### 5. Good / Base / Bad Cases
+
+- Good: keep descriptors numeric at `readSync` / `copyFileSync` boundaries and
+  close them in `finally`.
+- Base: the picker returns no images and no files are created.
+- Bad: pass `fs.openSync(...)` directly to a numeric API or rethrow an unknown
+  caught value.
+
+### 6. Tests Required
+
+- Run `flutter build hap --debug` after changing the bridge.
+- On HarmonyOS, verify one image can be picked, read, replaced, and deleted
+  after its last saved reference is removed.
+
+### 7. Wrong vs Correct
+
+#### Wrong
+
+```ts
+const fd: number = fs.openSync(path, fs.OpenMode.READ_ONLY);
+fs.readSync(fd, buffer);
+```
+
+#### Correct
+
+```ts
+const fd: number = fs.openSync(path, fs.OpenMode.READ_ONLY).fd;
+fs.readSync(fd, buffer);
+```

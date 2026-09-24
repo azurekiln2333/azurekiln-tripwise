@@ -3,9 +3,20 @@ import 'package:flutter/material.dart';
 import '../models/models.dart';
 import '../services/trip_finance_service.dart';
 import '../widgets/app_scope.dart';
+import 'expense_detail_page.dart';
 
 String expenseMoney(double v) =>
     v % 1 == 0 ? v.toStringAsFixed(0) : v.toStringAsFixed(2);
+
+String _centsMoney(int cents) => (cents / 100).toStringAsFixed(2);
+
+String _currencyTotalsText(Map<String, int> totals) {
+  if (totals.isEmpty) return '暂无记录';
+  final List<String> currencies = totals.keys.toList()..sort();
+  return currencies
+      .map((String currency) => '$currency ${_centsMoney(totals[currency]!)}')
+      .join(' · ');
+}
 
 IconData expenseIcon(ExpenseCategory category) {
   switch (category) {
@@ -47,6 +58,17 @@ class BudgetTab extends StatelessWidget {
 
   final Trip trip;
 
+  Future<void> _editBudget(BuildContext context) async {
+    final ({bool confirmed, double? value})? result = await showDialog<
+      ({bool confirmed, double? value})
+    >(
+      context: context,
+      builder: (_) => _BudgetDialog(budget: trip.budget),
+    );
+    if (result == null || !result.confirmed || !context.mounted) return;
+    AppScope.of(context).setBudget(trip.id, result.value);
+  }
+
   Future<void> _addExpense(BuildContext context) async {
     final (String, double, ExpenseCategory, String, List<String>)? result =
         await showDialog<
@@ -87,10 +109,18 @@ class BudgetTab extends StatelessWidget {
     final AppRepository repo = AppScope.of(context);
     final ColorScheme colors = Theme.of(context).colorScheme;
     final TextTheme text = Theme.of(context).textTheme;
-    final double? remaining = trip.remaining;
+    final ExpenseBudgetSummary financeSummary =
+        TripFinanceService.budgetSummary(trip);
+    final double budgetSpent =
+        ((financeSummary.selfPaidByCurrency['CNY'] ?? 0) +
+            (financeSummary.othersPaidByCurrency['CNY'] ?? 0)) /
+        100;
+    final double? remaining = trip.budget == null
+        ? null
+        : trip.budget! - budgetSpent;
     final double progress = trip.budget == null || trip.budget! <= 0
         ? 0
-        : trip.spent / trip.budget!;
+        : budgetSpent / trip.budget!;
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
@@ -103,30 +133,34 @@ class BudgetTab extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     Expanded(
                       child: Text(
-                        '已花 ¥${expenseMoney(trip.spent)}',
+                        '计入预算 ¥${expenseMoney(budgetSpent)}',
                         style: text.headlineSmall?.copyWith(
                           fontWeight: FontWeight.w700,
                           color: colors.onPrimaryContainer,
                         ),
                       ),
                     ),
-                    Text(
-                      trip.budget == null
-                          ? '未设预算'
-                          : (remaining! >= 0
-                                ? '剩余 ¥${expenseMoney(remaining)}'
-                                : '超支 ¥${expenseMoney(-remaining)}'),
-                      style: text.labelLarge?.copyWith(
-                        color: remaining != null && remaining < 0
-                            ? colors.error
-                            : colors.onPrimaryContainer,
-                      ),
+                    IconButton(
+                      tooltip: '修改预算',
+                      onPressed: () => _editBudget(context),
+                      icon: const Icon(Icons.edit_outlined),
                     ),
                   ],
+                ),
+                Text(
+                  trip.budget == null
+                      ? 'CNY · 未设预算'
+                      : 'CNY 预算 ¥${expenseMoney(trip.budget!)} · '
+                            '${remaining! >= 0 ? '剩余 ¥${expenseMoney(remaining)}' : '超支 ¥${expenseMoney(-remaining)}'}',
+                  style: text.labelLarge?.copyWith(
+                    color: remaining != null && remaining < 0
+                        ? colors.error
+                        : colors.onPrimaryContainer,
+                  ),
                 ),
                 if (trip.budget != null && trip.budget! > 0) ...[
                   const SizedBox(height: 12),
@@ -144,10 +178,23 @@ class BudgetTab extends StatelessWidget {
                     ),
                   ),
                 ],
+                const SizedBox(height: 12),
+                _PaymentSummary(
+                  label: '我付款',
+                  totals: financeSummary.selfPaidByCurrency,
+                  color: colors.onPrimaryContainer,
+                ),
+                const SizedBox(height: 4),
+                _PaymentSummary(
+                  label: '其他人付款',
+                  totals: financeSummary.othersPaidByCurrency,
+                  color: colors.onPrimaryContainer,
+                ),
               ],
             ),
           ),
         ),
+        _OutstandingSharingCard(summary: financeSummary),
         const SizedBox(height: 12),
         Row(
           children: [
@@ -176,7 +223,7 @@ class BudgetTab extends StatelessWidget {
             padding: const EdgeInsets.only(top: 24),
             child: Text(
               trip.budget == null
-                  ? '先在编辑行程里设置预算,再记录每笔花费。'
+                  ? '预算尚未设置，也没有花费记录。'
                   : '还没有花费记录,点“记一笔”开始记账。',
               textAlign: TextAlign.center,
               style: text.bodyMedium?.copyWith(color: colors.onSurfaceVariant),
@@ -198,13 +245,50 @@ class BudgetTab extends StatelessWidget {
               ),
               onDismissed: (_) => repo.removeExpense(trip.id, e.id),
               child: ListTile(
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => ExpenseDetailPage(
+                      tripId: trip.id,
+                      expenseId: e.id,
+                    ),
+                  ),
+                ),
                 leading: Icon(expenseIcon(e.category), color: colors.primary),
                 title: Text(e.title),
-                subtitle: Text(
-                  '${expenseLabel(e.category)} · ${e.currency}'
-                  '${e.payer == null ? '' : ' · 付款人 ${e.payer}'}'
-                  '${e.allocations.isEmpty ? '' : ' · 已分摊'}',
-                  style: text.labelSmall,
+                subtitle: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${expenseLabel(e.category)} · ${e.currency}'
+                      '${e.payer == null ? '' : ' · 付款人 ${e.payer}'}',
+                      style: text.labelSmall,
+                    ),
+                    if (e.allocations.isNotEmpty) ...[
+                      const SizedBox(height: 3),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 2,
+                        children: [
+                          Text(
+                            'AA',
+                            style: text.labelSmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              color: colors.primary,
+                            ),
+                          ),
+                          for (final ExpenseAllocation allocation
+                              in e.allocations)
+                            Text(
+                              '${allocation.member} '
+                              '${e.currency} ${_centsMoney(allocation.amountCents)}',
+                              style: text.labelSmall?.copyWith(
+                                color: colors.onSurfaceVariant,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ],
                 ),
                 trailing: Text(
                   '${e.currency} ${expenseMoney(e.amount)}',
@@ -214,6 +298,119 @@ class BudgetTab extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+class _PaymentSummary extends StatelessWidget {
+  const _PaymentSummary({
+    required this.label,
+    required this.totals,
+    required this.color,
+  });
+
+  final String label;
+  final Map<String, int> totals;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final TextTheme text = Theme.of(context).textTheme;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: 76,
+          child: Text(label, style: text.labelMedium?.copyWith(color: color)),
+        ),
+        Expanded(
+          child: Text(
+            _currencyTotalsText(totals),
+            style: text.labelMedium?.copyWith(color: color),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _OutstandingSharingCard extends StatelessWidget {
+  const _OutstandingSharingCard({required this.summary});
+
+  final ExpenseBudgetSummary summary;
+
+  @override
+  Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
+    final TextTheme text = Theme.of(context).textTheme;
+    final List<String> currencies = summary.outstandingByCurrencyAndMember.keys
+        .toList()
+      ..sort();
+    final List<Widget> rows = <Widget>[];
+    for (final String currency in currencies) {
+      final Map<String, int> members =
+          summary.outstandingByCurrencyAndMember[currency]!;
+      final List<String> names = members.keys.toList()..sort();
+      final List<String> outstandingNames = names
+          .where((String member) => members[member]! > 0)
+          .toList();
+      if (outstandingNames.isEmpty) continue;
+      rows.add(
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Text(
+            currency,
+            style: text.labelMedium?.copyWith(
+              color: colors.onSurfaceVariant,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      );
+      for (final String member in outstandingNames) {
+        rows.add(
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Row(
+              children: [
+                Expanded(child: Text(member, style: text.bodySmall)),
+                Text(
+                  '$currency ${_centsMoney(members[member]!)}',
+                  style: text.bodySmall?.copyWith(fontWeight: FontWeight.w600),
+                ),
+              ],
+            ),
+          ),
+        );
+      }
+    }
+
+    return Card(
+      margin: const EdgeInsets.only(top: 12),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '待结清 AA 分摊',
+              style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+            ),
+            if (rows.isEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  '暂无待结清分摊',
+                  style: text.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              )
+            else
+              ...rows,
+          ],
+        ),
+      ),
     );
   }
 }
@@ -314,14 +511,30 @@ class _CategoryBreakdown extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final AppRepository repo = AppScope.of(context);
     final ColorScheme colors = Theme.of(context).colorScheme;
     final TextTheme text = Theme.of(context).textTheme;
-    final Map<ExpenseCategory, double> breakdown = repo.expenseBreakdown(
-      trip.id,
-    );
+    final Map<String, Map<ExpenseCategory, int>> breakdown =
+        <String, Map<ExpenseCategory, int>>{};
+    for (final Expense expense in trip.expenses) {
+      final String currency = expense.currency.trim().toUpperCase().isEmpty
+          ? 'CNY'
+          : expense.currency.trim().toUpperCase();
+      final Map<ExpenseCategory, int> categoryTotals = breakdown.putIfAbsent(
+        currency,
+        () => <ExpenseCategory, int>{},
+      );
+      categoryTotals[expense.category] =
+          (categoryTotals[expense.category] ?? 0) +
+          TripFinanceService.cents(expense.amount);
+    }
     if (breakdown.isEmpty) return const SizedBox.shrink();
-    final double total = trip.spent;
+    final List<String> currencies = breakdown.keys.toList()..sort();
+    final Map<String, int> totalsByCurrency = <String, int>{
+      for (final String currency in currencies)
+        currency: breakdown[currency]!.values.reduce(
+          (int a, int b) => a + b,
+        ),
+    };
     return Card(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
@@ -333,33 +546,50 @@ class _CategoryBreakdown extends StatelessWidget {
               style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 10),
-            for (final MapEntry<ExpenseCategory, double> e
-                in breakdown.entries) ...[
-              Row(
-                children: [
-                  Icon(expenseIcon(e.key), size: 16, color: colors.primary),
-                  const SizedBox(width: 6),
-                  Text(expenseLabel(e.key), style: text.bodySmall),
-                  const Spacer(),
-                  Text(
-                    '¥${expenseMoney(e.value)} · ${(e.value / total * 100).toStringAsFixed(0)}%',
-                    style: text.labelSmall?.copyWith(
-                      color: colors.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 4),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(3),
-                child: LinearProgressIndicator(
-                  value: total > 0 ? e.value / total : 0,
-                  minHeight: 4,
-                  backgroundColor: colors.surfaceContainerHighest,
-                  valueColor: AlwaysStoppedAnimation<Color>(colors.primary),
+            for (final String currency in currencies) ...[
+              Text(
+                currency,
+                style: text.labelMedium?.copyWith(
+                  color: colors.onSurfaceVariant,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 6),
+              for (final ExpenseCategory category in ExpenseCategory.values)
+                if (breakdown[currency]!.containsKey(category)) ...[
+                  Row(
+                    children: [
+                      Icon(
+                        expenseIcon(category),
+                        size: 16,
+                        color: colors.primary,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(expenseLabel(category), style: text.bodySmall),
+                      const Spacer(),
+                      Text(
+                        '$currency ${_centsMoney(breakdown[currency]![category]!)} · '
+                        '${(breakdown[currency]![category]! / totalsByCurrency[currency]! * 100).toStringAsFixed(0)}%',
+                        style: text.labelSmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(3),
+                    child: LinearProgressIndicator(
+                      value:
+                          breakdown[currency]![category]! /
+                          totalsByCurrency[currency]!,
+                      minHeight: 4,
+                      backgroundColor: colors.surfaceContainerHighest,
+                      valueColor: AlwaysStoppedAnimation<Color>(colors.primary),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                ],
             ],
           ],
         ),
@@ -382,13 +612,15 @@ class _ExpenseDialogState extends State<_ExpenseDialog> {
   final TextEditingController _amountController = TextEditingController();
   ExpenseCategory _category = ExpenseCategory.food;
   String _payer = '我';
-  late List<String> _participants;
+  late List<String> _candidateMembers;
+  late Set<String> _selectedParticipants;
   String? _errorText;
 
   @override
   void initState() {
     super.initState();
-    _participants = <String>{'我', ...widget.members}.toList();
+    _candidateMembers = <String>{'我', ...widget.members}.toList();
+    _selectedParticipants = <String>{..._candidateMembers};
   }
 
   @override
@@ -405,9 +637,13 @@ class _ExpenseDialogState extends State<_ExpenseDialog> {
       setState(() => _errorText = '请填写项目名称和大于 0 的金额');
       return;
     }
-    Navigator.of(
-      context,
-    ).pop((title, amount, _category, _payer, _participants));
+    Navigator.of(context).pop((
+      title,
+      amount,
+      _category,
+      _payer,
+      _selectedParticipants.toList(),
+    ));
   }
 
   @override
@@ -459,7 +695,7 @@ class _ExpenseDialogState extends State<_ExpenseDialog> {
             DropdownButtonFormField<String>(
               initialValue: _payer,
               decoration: const InputDecoration(labelText: '付款人'),
-              items: _participants
+              items: _candidateMembers
                   .map(
                     (String member) => DropdownMenuItem<String>(
                       value: member,
@@ -477,17 +713,18 @@ class _ExpenseDialogState extends State<_ExpenseDialog> {
             Wrap(
               spacing: 6,
               runSpacing: 4,
-              children: _participants
+              children: _candidateMembers
                   .map(
                     (String member) => FilterChip(
                       label: Text(member),
-                      selected: _participants.contains(member),
+                      selected: _selectedParticipants.contains(member),
                       onSelected: (bool selected) {
-                        if (selected) return;
-                        if (_participants.length <= 1) return;
                         setState(() {
-                          _participants.remove(member);
-                          if (_payer == member) _payer = _participants.first;
+                          if (selected) {
+                            _selectedParticipants.add(member);
+                          } else {
+                            _selectedParticipants.remove(member);
+                          }
                         });
                       },
                     ),
@@ -516,6 +753,71 @@ class _ExpenseDialogState extends State<_ExpenseDialog> {
         ),
         FilledButton(
           onPressed: () => _submit(context),
+          child: const Text('保存'),
+        ),
+      ],
+    );
+  }
+}
+
+class _BudgetDialog extends StatefulWidget {
+  const _BudgetDialog({required this.budget});
+
+  final double? budget;
+
+  @override
+  State<_BudgetDialog> createState() => _BudgetDialogState();
+}
+
+class _BudgetDialogState extends State<_BudgetDialog> {
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.budget == null ? '' : expenseMoney(widget.budget!),
+  );
+  String? _errorText;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _save(BuildContext context) {
+    final double? value = double.tryParse(_controller.text.trim());
+    if (value == null || !value.isFinite || value <= 0) {
+      setState(() => _errorText = '请输入大于 0 的预算金额');
+      return;
+    }
+    Navigator.of(context).pop((confirmed: true, value: value));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('修改预算'),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        decoration: InputDecoration(
+          labelText: '预算金额（CNY）',
+          prefixText: '¥ ',
+          errorText: _errorText,
+        ),
+      ),
+      actions: [
+        if (widget.budget != null)
+          TextButton(
+            onPressed: () => Navigator.of(
+              context,
+            ).pop((confirmed: true, value: null)),
+            child: const Text('清除预算'),
+          ),
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          onPressed: () => _save(context),
           child: const Text('保存'),
         ),
       ],

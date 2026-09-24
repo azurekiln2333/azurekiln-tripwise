@@ -12,11 +12,69 @@ class SettlementSuggestion {
   final int amountCents;
 }
 
+/// Derived budget values in cents, grouped by currency to avoid mixed totals.
+class ExpenseBudgetSummary {
+  ExpenseBudgetSummary({
+    required Map<String, int> selfPaidByCurrency,
+    required Map<String, int> othersPaidByCurrency,
+    required Map<String, Map<String, int>> outstandingByCurrencyAndMember,
+  }) : selfPaidByCurrency = Map<String, int>.unmodifiable(selfPaidByCurrency),
+       othersPaidByCurrency = Map<String, int>.unmodifiable(
+         othersPaidByCurrency,
+       ),
+       outstandingByCurrencyAndMember =
+           Map<String, Map<String, int>>.unmodifiable(
+             outstandingByCurrencyAndMember.map(
+               (String currency, Map<String, int> members) =>
+                   MapEntry<String, Map<String, int>>(
+                     currency,
+                     Map<String, int>.unmodifiable(members),
+                   ),
+             ),
+           );
+
+  final Map<String, int> selfPaidByCurrency;
+  final Map<String, int> othersPaidByCurrency;
+  final Map<String, Map<String, int>> outstandingByCurrencyAndMember;
+}
+
 /// 旅行财务纯计算服务:金额按分计算,显示层再格式化为货币文本。
 class TripFinanceService {
   const TripFinanceService._();
 
   static int cents(double amount) => (amount * 100).round();
+
+  static ExpenseBudgetSummary budgetSummary(Trip trip) {
+    final Map<String, int> selfPaid = <String, int>{};
+    final Map<String, int> othersPaid = <String, int>{};
+    final Map<String, Map<String, int>> outstanding =
+        <String, Map<String, int>>{};
+
+    for (final Expense expense in trip.expenses) {
+      final String currency = expense.currency.trim().toUpperCase();
+      final String normalizedCurrency = currency.isEmpty ? 'CNY' : currency;
+      final int amountCents = cents(expense.amount);
+      final String payer = expense.payer ?? '我';
+      final Map<String, int> paid = payer == '我' ? selfPaid : othersPaid;
+      paid[normalizedCurrency] = (paid[normalizedCurrency] ?? 0) + amountCents;
+
+      for (final ExpenseAllocation allocation in expense.allocations) {
+        if (allocation.settled) continue;
+        final Map<String, int> byMember = outstanding.putIfAbsent(
+          normalizedCurrency,
+          () => <String, int>{},
+        );
+        byMember[allocation.member] =
+            (byMember[allocation.member] ?? 0) + allocation.amountCents;
+      }
+    }
+
+    return ExpenseBudgetSummary(
+      selfPaidByCurrency: selfPaid,
+      othersPaidByCurrency: othersPaid,
+      outstandingByCurrencyAndMember: outstanding,
+    );
+  }
 
   static List<ExpenseAllocation> splitEqually(
     double amount,

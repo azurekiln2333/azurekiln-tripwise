@@ -1,0 +1,2 @@
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "Keep the optional Activity field backward compatible with existing local JSON backups."}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "Trace location tags from the edit form through AppRepository and Activity JSON to itinerary display."}

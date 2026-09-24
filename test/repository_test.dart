@@ -251,6 +251,70 @@ void main() {
     repo.moveActivity(trip.id, trip.activitiesOf(0).first.id, 2);
     expect(trip.activitiesOf(0).length, 2);
     expect(trip.activitiesOf(2).single.title, '夜游');
+
+    final Activity firstStop = trip.activitiesOf(0).first;
+    firstStop.description = '湖边散步';
+    firstStop.transitMode = '地铁';
+    firstStop.transitNote = '约 20 分钟';
+    repo.updateActivity(trip.id, firstStop);
+    repo.swapDayActivities(trip.id, 0, 2);
+    expect(trip.activitiesOf(0).single.title, '夜游');
+    expect(trip.activitiesOf(2).first.title, '西湖');
+    expect(trip.activitiesOf(2).first.description, '湖边散步');
+    expect(trip.activitiesOf(2).first.transitMode, '地铁');
+    expect(
+      Activity.fromJson(trip.activitiesOf(2).first.toJson()).transitNote,
+      '约 20 分钟',
+    );
+
+    repo.saveDayActivities(trip.id, 1, <Activity>[
+      Activity(
+        id: '',
+        dayIndex: 1,
+        title: '地铁',
+        type: ActivityType.transport,
+        fromLocation: '学校',
+        toLocation: '杭州东站',
+        vehicleNumber: '地铁 1 号线',
+        departureTime: '07:00',
+        arrivalTime: '07:40',
+      ),
+      Activity(
+        id: '',
+        dayIndex: 1,
+        title: '高铁',
+        type: ActivityType.transport,
+        fromLocation: '杭州东站',
+        toLocation: '上海虹桥',
+        vehicleNumber: 'G103',
+        departureTime: '08:00',
+        arrivalTime: '09:15',
+      ),
+      Activity(
+        id: '',
+        dayIndex: 1,
+        title: '住宿',
+        type: ActivityType.hotel,
+        address: '静安区示例路 1 号',
+        checkInTime: '20:00',
+        checkOutTime: '09:00',
+      ),
+    ]);
+    expect(trip.activitiesOf(1), hasLength(3));
+    expect(trip.activitiesOf(1).first.fromLocation, '学校');
+    expect(trip.activitiesOf(1)[1].vehicleNumber, 'G103');
+    expect(trip.activitiesOf(1).last.address, '静安区示例路 1 号');
+    expect(trip.activitiesOf(1).every((Activity item) => item.id.isNotEmpty), isTrue);
+
+    final Activity legacy = Activity.fromJson(<String, dynamic>{
+      'id': 'legacy',
+      'dayIndex': 0,
+      'title': '旧景点',
+      'type': 'sightseeing',
+      'done': false,
+    });
+    expect(legacy.description, isNull);
+    expect(legacy.transitMode, isNull);
   });
 
   test(

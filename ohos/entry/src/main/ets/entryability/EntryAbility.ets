@@ -6,7 +6,8 @@ import MethodCall from '@ohos/flutter_ohos/src/main/ets/plugin/common/MethodCall
 import { FunctionController } from '@kit.AgentFrameworkKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
-import { fileIo as fs } from '@kit.CoreFileKit';
+import { fileIo as fs, picker } from '@kit.CoreFileKit';
+import { photoAccessHelper } from '@kit.MediaLibraryKit';
 import { authentication } from '@kit.AccountKit';
 import { systemShare } from '@kit.ShareKit';
 import { common } from '@kit.AbilityKit';
@@ -148,6 +149,137 @@ export default class EntryAbility extends FlutterAbility {
   // 应用数据持久化:写入沙箱 filesDir 的单个 JSON 文件,文件名只允许简单标识符,
   // 防止路径穿越。读取失败(不存在/损坏)一律返回 null,由 Dart 侧重新播种。
   private onStorageCall(call: MethodCall, result: MethodResult): void {
+    if (call.method === 'filesDirectory') {
+      result.success(this.context.filesDir);
+      return;
+    }
+    if (call.method === 'pickImages') {
+      const requestedCount = Number(call.argument('maxCount') ?? 10);
+      const maxCount = Math.max(1, Math.min(10, Math.floor(requestedCount)));
+      this.pickImages(maxCount)
+        .then((paths: Array<string>) => result.success(paths))
+        .catch((err: BusinessError) => {
+          hilog.error(HILOG_DOMAIN, TAG, 'image pick failed: %{public}s', JSON.stringify(err));
+          result.error('IMAGE_PICK_FAILED', '无法读取所选图片', null);
+        });
+      return;
+    }
+    if (call.method === 'readImage') {
+      const path = (call.argument('path') as string) ?? '';
+      if (!this.isValidImagePath(path)) {
+        result.success(null);
+        return;
+      }
+      try {
+        const fullPath = `${this.context.filesDir}/${path}`;
+        const stat = fs.statSync(fullPath);
+        const fd = fs.openSync(fullPath, fs.OpenMode.READ_ONLY).fd;
+        try {
+          const buffer = new ArrayBuffer(stat.size);
+          const length = fs.readSync(fd, buffer, { length: stat.size });
+          result.success(new Uint8Array(buffer, 0, length));
+        } finally {
+          fs.closeSync(fd);
+        }
+      } catch (err) {
+        result.success(null);
+      }
+      return;
+    }
+    if (call.method === 'deleteImages') {
+      const paths = call.argument('paths') as Array<string> ?? [];
+      if (!paths.every((path: string) => this.isValidImagePath(path))) {
+        result.success(false);
+        return;
+      }
+      try {
+        for (const path of paths) {
+          const fullPath = `${this.context.filesDir}/${path}`;
+          try {
+            fs.unlinkSync(fullPath);
+          } catch (err) {
+            // Missing files are already deleted; any other failure is reported below.
+            if (fs.accessSync(fullPath)) {
+              throw new Error('Failed to delete image');
+            }
+          }
+        }
+        result.success(true);
+      } catch (err) {
+        result.success(false);
+      }
+      return;
+    }
+    if (call.method === 'cleanupUnusedImages') {
+      const referencedPaths = call.argument('referencedPaths') as Array<string> ?? [];
+      if (!referencedPaths.every((path: string) => this.isValidImagePath(path))) {
+        result.success(false);
+        return;
+      }
+      const referenced = new Set<string>(referencedPaths);
+      const imagesDirectory = `${this.context.filesDir}/images`;
+      try {
+        if (!fs.accessSync(imagesDirectory)) {
+          result.success(true);
+          return;
+        }
+        for (const name of fs.listFileSync(imagesDirectory)) {
+          if (!/^[A-Za-z0-9_-][A-Za-z0-9._-]*\.(jpg|jpeg|png|webp|heic|gif|bmp|img)$/i.test(name)) {
+            continue;
+          }
+          const relativePath = `images/${name}`;
+          if (referenced.has(relativePath)) continue;
+          const fullPath = `${imagesDirectory}/${name}`;
+          const stat = fs.statSync(fullPath);
+          if (stat.isFile() && !stat.isSymbolicLink()) {
+            fs.unlinkSync(fullPath);
+          }
+        }
+        result.success(true);
+      } catch (err) {
+        hilog.error(HILOG_DOMAIN, TAG, 'unused image cleanup failed: %{public}s', JSON.stringify(err));
+        result.success(false);
+      }
+      return;
+    }
+    if (call.method === 'importArchiveFile') {
+      this.importArchiveFile()
+        .then((name: string | null) => result.success(name))
+        .catch((err: BusinessError) => {
+          hilog.error(HILOG_DOMAIN, TAG, 'archive import picker failed: %{public}s', JSON.stringify(err));
+          result.error('ARCHIVE_PICK_FAILED', '无法打开所选 ZIP 文件', null);
+        });
+      return;
+    }
+    if (call.method === 'exportArchiveFile') {
+      const sourceName = (call.argument('sourceName') as string) ?? '';
+      const suggestedName = (call.argument('suggestedName') as string) ?? 'tripwise-backup.zip';
+      if (!this.isValidStorageName(sourceName) || !this.isValidExportName(suggestedName)) {
+        result.success(false);
+        return;
+      }
+      this.exportArchiveFile(sourceName, suggestedName)
+        .then((saved: boolean) => result.success(saved))
+        .catch((err: BusinessError) => {
+          hilog.error(HILOG_DOMAIN, TAG, 'archive export picker failed: %{public}s', JSON.stringify(err));
+          result.error('ARCHIVE_SAVE_FAILED', '无法保存 ZIP 备份', null);
+        });
+      return;
+    }
+    if (call.method === 'deleteTemporaryFile') {
+      const name = (call.argument('name') as string) ?? '';
+      if (!/^tripwise_import_[0-9]+\.zip$/.test(name)) {
+        result.success(false);
+        return;
+      }
+      try {
+        fs.unlinkSync(`${this.context.filesDir}/${name}`);
+        result.success(true);
+      } catch (err) {
+        result.success(false);
+      }
+      return;
+    }
     if (call.method === 'read') {
       const name = (call.argument('name') as string) ?? '';
       if (!this.isValidStorageName(name)) {
@@ -195,4 +327,121 @@ export default class EntryAbility extends FlutterAbility {
   private isValidStorageName(name: string): boolean {
     return name.length > 0 && /^[A-Za-z0-9._-]+$/.test(name) && !name.startsWith('.');
   }
+
+  private isValidImagePath(path: string): boolean {
+    return /^images\/[A-Za-z0-9_-][A-Za-z0-9._-]*\.(jpg|jpeg|png|webp|heic|gif|bmp|img)$/i.test(path);
+  }
+
+  private isValidExportName(name: string): boolean {
+    return /^tripwise-backup\.zip$/i.test(name);
+  }
+
+  private async pickImages(maxCount: number): Promise<Array<string>> {
+    const options: photoAccessHelper.PhotoSelectOptions = {
+      MIMEType: photoAccessHelper.PhotoViewMIMETypes.IMAGE_TYPE,
+      maxSelectNumber: maxCount,
+    };
+    const selected = await new photoAccessHelper.PhotoViewPicker().select(options);
+    if (selected.photoUris.length === 0) return [];
+
+    const imagesDirectory = `${this.context.filesDir}/images`;
+    try {
+      fs.mkdirSync(imagesDirectory, true);
+    } catch (err) {
+      if (!fs.accessSync(imagesDirectory)) {
+        throw new Error('Failed to create image directory');
+      }
+    }
+
+    const copied: Array<string> = [];
+    try {
+      for (let index = 0; index < selected.photoUris.length; index++) {
+        const sourceUri = selected.photoUris[index];
+        const extension = this.imageExtension(sourceUri);
+        const name = `ticket_${Date.now()}_${index}_${this.mediaSequence++}${extension}`;
+        const destination = `${imagesDirectory}/${name}`;
+        copied.push(`images/${name}`);
+        let sourceFd: number = -1;
+        let destinationFd: number = -1;
+        try {
+          sourceFd = fs.openSync(sourceUri, fs.OpenMode.READ_ONLY).fd;
+          destinationFd = fs.openSync(destination,
+            fs.OpenMode.READ_WRITE | fs.OpenMode.CREATE | fs.OpenMode.TRUNC).fd;
+          fs.copyFileSync(sourceFd, destinationFd);
+        } finally {
+          if (sourceFd >= 0) fs.closeSync(sourceFd);
+          if (destinationFd >= 0) fs.closeSync(destinationFd);
+        }
+      }
+      return copied;
+    } catch (err) {
+      for (const path of copied) {
+        try {
+          fs.unlinkSync(`${this.context.filesDir}/${path}`);
+        } catch (cleanupError) {
+          hilog.warn(HILOG_DOMAIN, TAG, 'image cleanup failed: %{public}s', JSON.stringify(cleanupError));
+        }
+      }
+      throw new Error('Failed to copy selected image');
+    }
+  }
+
+  private imageExtension(uri: string): string {
+    const match = uri.split(/[?#]/)[0].match(/\.(jpg|jpeg|png|webp|heic|gif|bmp)$/i);
+    return match == null ? '.img' : `.${match[1].toLowerCase()}`;
+  }
+
+  private async importArchiveFile(): Promise<string | null> {
+    const documentPicker = new picker.DocumentViewPicker(this.context as common.UIAbilityContext);
+    const selected = await documentPicker.select({
+      fileSuffixFilters: ['ZIP archive|.zip'],
+      maxSelectNumber: 1,
+    });
+    if (selected.length === 0) return null;
+    const sourceStat = fs.statSync(selected[0]);
+    if (sourceStat.size <= 0 || sourceStat.size > 512 * 1024 * 1024) {
+      throw new Error('ZIP file exceeds the supported size');
+    }
+
+    const name = `tripwise_import_${Date.now()}.zip`;
+    let sourceFd: number = -1;
+    let destinationFd: number = -1;
+    try {
+      sourceFd = fs.openSync(selected[0], fs.OpenMode.READ_ONLY).fd;
+      destinationFd = fs.openSync(`${this.context.filesDir}/${name}`,
+        fs.OpenMode.READ_WRITE | fs.OpenMode.CREATE | fs.OpenMode.TRUNC).fd;
+      fs.copyFileSync(sourceFd, destinationFd);
+    } finally {
+      if (sourceFd >= 0) fs.closeSync(sourceFd);
+      if (destinationFd >= 0) fs.closeSync(destinationFd);
+    }
+    return name;
+  }
+
+  private async exportArchiveFile(sourceName: string, suggestedName: string): Promise<boolean> {
+    const documentPicker = new picker.DocumentViewPicker(this.context as common.UIAbilityContext);
+    const saved = await documentPicker.save({
+      newFileNames: [suggestedName],
+      fileSuffixChoices: ['ZIP archive|.zip'],
+    });
+    if (saved.length === 0) return false;
+
+    let sourceFd: number = -1;
+    let destinationFd: number = -1;
+    try {
+      sourceFd = fs.openSync(
+        `${this.context.filesDir}/${sourceName}`,
+        fs.OpenMode.READ_ONLY,
+      ).fd;
+      destinationFd = fs.openSync(saved[0],
+        fs.OpenMode.READ_WRITE | fs.OpenMode.CREATE | fs.OpenMode.TRUNC).fd;
+      fs.copyFileSync(sourceFd, destinationFd);
+    } finally {
+      if (sourceFd >= 0) fs.closeSync(sourceFd);
+      if (destinationFd >= 0) fs.closeSync(destinationFd);
+    }
+    return true;
+  }
+
+  private mediaSequence: number = 0;
 }

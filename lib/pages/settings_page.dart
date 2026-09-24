@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../models/models.dart';
+import '../services/backup_archive_service.dart';
 import '../services/trip_share_service.dart';
 import '../widgets/app_scope.dart';
 import '../widgets/common.dart';
@@ -9,22 +10,28 @@ import '../widgets/common.dart';
 class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key});
 
-  Future<void> _showExport(BuildContext context) async {
-    final AppRepository repo = AppScope.of(context);
+  Future<bool> _confirmSensitiveExport(
+    BuildContext context,
+    AppRepository repo,
+  ) async {
     final int sensitiveCount = repo.trips.fold<int>(
       0,
       (int total, Trip trip) =>
           total + trip.documents.length + trip.emergencyContacts.length,
     );
-    if (sensitiveCount > 0) {
-      final bool proceed = await confirmDialog(
-        context,
-        title: '导出敏感资料',
-        content: '备份中包含 $sensitiveCount 条证件或紧急联系人信息，请妥善保管。仍要继续吗?',
-        confirmLabel: '继续导出',
-      );
-      if (!proceed || !context.mounted) return;
-    }
+    if (sensitiveCount == 0) return true;
+    return confirmDialog(
+      context,
+      title: '导出敏感资料',
+      content: '备份中包含 $sensitiveCount 条证件或紧急联系人信息，请妥善保管。仍要继续吗?',
+      confirmLabel: '继续导出',
+    );
+  }
+
+  Future<void> _showExport(BuildContext context) async {
+    final AppRepository repo = AppScope.of(context);
+    final bool proceed = await _confirmSensitiveExport(context, repo);
+    if (!proceed || !context.mounted) return;
     final String json = repo.exportJson();
     await showDialog<void>(
       context: context,
@@ -59,6 +66,36 @@ class SettingsPage extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  Future<void> _showExportArchive(BuildContext context) async {
+    final AppRepository repo = AppScope.of(context);
+    final bool proceed = await _confirmSensitiveExport(context, repo);
+    if (!proceed || !context.mounted) return;
+    final String? error = await BackupArchiveService.instance.exportToFile(
+      repo,
+    );
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(error ?? '完整 ZIP 备份已导出')));
+  }
+
+  Future<void> _showImportArchive(BuildContext context) async {
+    final bool proceed = await confirmDialog(
+      context,
+      title: '导入完整备份',
+      content: '导入会替换当前所有行程、模板和收藏，并恢复备份中的照片。',
+      confirmLabel: '确认导入',
+    );
+    if (!proceed || !context.mounted) return;
+    final String? error = await BackupArchiveService.instance.importFromFile(
+      AppScope.of(context),
+    );
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(error ?? '完整备份已导入')));
   }
 
   Future<void> _showImport(BuildContext context) async {
@@ -136,9 +173,9 @@ class SettingsPage extends StatelessWidget {
       bundle = TripShareService.decodeBundle(content);
     } on FormatException catch (error) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(error.message.toString())),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(error.message.toString())));
       }
       return;
     }
@@ -153,9 +190,9 @@ class SettingsPage extends StatelessWidget {
     if (!proceed || !context.mounted) return;
     final String? error = await AppScope.of(context).importShareBundle(content);
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(error ?? '分享包导入成功')),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(error ?? '分享包导入成功')));
   }
 
   Future<void> _showFeedback(BuildContext context) async {
@@ -247,11 +284,25 @@ class SettingsPage extends StatelessWidget {
             onTap: () => _showExport(context),
           ),
           ListTile(
+            leading: const Icon(Icons.archive_outlined),
+            title: const Text('导出 ZIP 备份'),
+            subtitle: const Text('包含行程数据和已添加的图片'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => _showExportArchive(context),
+          ),
+          ListTile(
             leading: const Icon(Icons.download_outlined),
             title: const Text('导入数据'),
             subtitle: const Text('粘贴 JSON 备份并恢复行程与收藏'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => _showImport(context),
+          ),
+          ListTile(
+            leading: const Icon(Icons.unarchive_outlined),
+            title: const Text('导入 ZIP 备份'),
+            subtitle: const Text('恢复完整行程数据和图片'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => _showImportArchive(context),
           ),
           ListTile(
             leading: const Icon(Icons.move_to_inbox_outlined),

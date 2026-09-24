@@ -357,6 +357,18 @@ class AppRepository extends ChangeNotifier {
     String? time, {
     ActivityType type = ActivityType.sightseeing,
     String? note,
+    String? locationTag,
+    String? description,
+    String? transitMode,
+    String? transitNote,
+    String? fromLocation,
+    String? toLocation,
+    String? vehicleNumber,
+    String? departureTime,
+    String? arrivalTime,
+    String? address,
+    String? checkInTime,
+    String? checkOutTime,
   }) {
     final Trip? trip = tripById(tripId);
     if (trip == null || title.trim().isEmpty) return;
@@ -368,6 +380,18 @@ class AppRepository extends ChangeNotifier {
         time: (time == null || time.trim().isEmpty) ? null : time.trim(),
         type: type,
         note: (note == null || note.trim().isEmpty) ? null : note.trim(),
+        locationTag: _optionalText(locationTag),
+        description: _optionalText(description),
+        transitMode: _optionalText(transitMode),
+        transitNote: _optionalText(transitNote),
+        fromLocation: _optionalText(fromLocation),
+        toLocation: _optionalText(toLocation),
+        vehicleNumber: _optionalText(vehicleNumber),
+        departureTime: _optionalText(departureTime),
+        arrivalTime: _optionalText(arrivalTime),
+        address: _optionalText(address),
+        checkInTime: _optionalText(checkInTime),
+        checkOutTime: _optionalText(checkOutTime),
       ),
     );
     _notifyAndPersist();
@@ -445,6 +469,103 @@ class AppRepository extends ChangeNotifier {
     );
     _notifyAndPersist();
   }
+
+  void saveDayActivities(String tripId, int dayIndex, List<Activity> items) {
+    final Trip? trip = tripById(tripId);
+    if (trip == null || dayIndex < 0 || dayIndex >= trip.dayCount) return;
+    trip.ensurePlaceCatalog();
+    final List<Activity> saved = items
+        .where((Activity item) => item.title.trim().isNotEmpty)
+        .map((Activity item) {
+          final String id = item.id.isEmpty ? _newId() : item.id;
+          final bool isPlace =
+              item.type == ActivityType.location ||
+              item.type == ActivityType.sightseeing;
+          return Activity(
+            id: id,
+            dayIndex: dayIndex,
+            title: item.title.trim(),
+            time: _optionalText(item.time),
+            type: item.type,
+            note: _optionalText(item.note),
+            placeId: isPlace
+                ? _optionalText(item.placeId) ?? 'place-$id'
+                : null,
+            locationTag: _optionalText(item.locationTag),
+            description: _optionalText(item.description),
+            transitMode: _optionalText(item.transitMode),
+            transitNote: _optionalText(item.transitNote),
+            fromLocation: _optionalText(item.fromLocation),
+            toLocation: _optionalText(item.toLocation),
+            vehicleNumber: _optionalText(item.vehicleNumber),
+            departureTime: _optionalText(item.departureTime),
+            arrivalTime: _optionalText(item.arrivalTime),
+            address: _optionalText(item.address),
+            checkInTime: _optionalText(item.checkInTime),
+            checkOutTime: _optionalText(item.checkOutTime),
+            ticketInfo: item.ticketInfo == null || item.ticketInfo!.isEmpty
+                ? null
+                : item.ticketInfo!.copy(),
+            done: item.done,
+          );
+        })
+        .toList();
+
+    for (final Activity activity in saved) {
+      final String? placeId = activity.placeId;
+      if (placeId == null) continue;
+      TripPlace? place = trip.placeById(placeId);
+      if (place == null) {
+        place = TripPlace.fromActivity(activity, id: placeId);
+        trip.places.add(place);
+      } else {
+        place.updateFromActivity(activity);
+      }
+    }
+    trip.activities.removeWhere((Activity item) => item.dayIndex == dayIndex);
+    trip.activities.addAll(saved);
+    _replaceDayActivities(trip, dayIndex, trip.activitiesOf(dayIndex));
+    trip.syncActivitiesFromPlaces();
+    _notifyAndPersist();
+  }
+
+  void updateActivity(String tripId, Activity updated) {
+    final Trip? trip = tripById(tripId);
+    if (trip == null) return;
+    final int index = trip.activities.indexWhere(
+      (Activity item) => item.id == updated.id,
+    );
+    if (index < 0) return;
+    trip.activities[index] = updated;
+    _notifyAndPersist();
+  }
+
+  void swapDayActivities(String tripId, int firstDay, int secondDay) {
+    final Trip? trip = tripById(tripId);
+    if (trip == null ||
+        firstDay == secondDay ||
+        firstDay < 0 ||
+        secondDay < 0 ||
+        firstDay >= trip.dayCount ||
+        secondDay >= trip.dayCount) {
+      return;
+    }
+    for (final Activity activity in trip.activities) {
+      if (activity.dayIndex == firstDay) {
+        activity.dayIndex = secondDay;
+      } else if (activity.dayIndex == secondDay) {
+        activity.dayIndex = firstDay;
+      }
+    }
+    final List<Activity> first = trip.activitiesOf(firstDay);
+    final List<Activity> second = trip.activitiesOf(secondDay);
+    _replaceDayActivities(trip, firstDay, first);
+    _replaceDayActivities(trip, secondDay, second);
+    _notifyAndPersist();
+  }
+
+  String? _optionalText(String? value) =>
+      value == null || value.trim().isEmpty ? null : value.trim();
 
   // ---------- 待办 ----------
 
@@ -532,6 +653,10 @@ class AppRepository extends ChangeNotifier {
   }) {
     final Trip? trip = tripById(tripId);
     if (trip == null || title.trim().isEmpty || amount <= 0) return;
+    final String? normalizedPayer = payer?.trim().isEmpty == true
+        ? null
+        : payer?.trim();
+    final String effectivePayer = normalizedPayer ?? '我';
     trip.expenses.add(
       Expense(
         id: _newId(),
@@ -541,11 +666,80 @@ class AppRepository extends ChangeNotifier {
         currency: currency.trim().isEmpty
             ? 'CNY'
             : currency.trim().toUpperCase(),
-        payer: payer?.trim().isEmpty == true ? null : payer?.trim(),
-        allocations: TripFinanceService.splitEqually(amount, participants),
+        payer: normalizedPayer,
+        allocations: TripFinanceService.splitEqually(amount, participants)
+            .map(
+              (ExpenseAllocation allocation) => ExpenseAllocation(
+                member: allocation.member,
+                amountCents: allocation.amountCents,
+                settled: allocation.member == effectivePayer,
+              ),
+            )
+            .toList(),
       ),
     );
     _notifyAndPersist();
+  }
+
+  void updateExpense(String tripId, Expense updated) {
+    final Trip? trip = tripById(tripId);
+    if (trip == null) return;
+    final int expenseIndex = trip.expenses.indexWhere(
+      (Expense expense) => expense.id == updated.id,
+    );
+    if (expenseIndex < 0) return;
+
+    final Expense existing = trip.expenses[expenseIndex];
+    final bool payerUnchanged =
+        (existing.payer ?? '我') == (updated.payer ?? '我');
+    final List<bool> matchedOldAllocations = List<bool>.filled(
+      existing.allocations.length,
+      false,
+    );
+    final String effectivePayer = updated.payer ?? '我';
+    updated.allocations = updated.allocations.map((ExpenseAllocation next) {
+      bool? preservedSettled;
+      if (payerUnchanged) {
+        for (int index = 0; index < existing.allocations.length; index++) {
+          final ExpenseAllocation previous = existing.allocations[index];
+          if (!matchedOldAllocations[index] &&
+              previous.member == next.member &&
+              previous.amountCents == next.amountCents) {
+            matchedOldAllocations[index] = true;
+            preservedSettled = previous.settled;
+            break;
+          }
+        }
+      }
+      return ExpenseAllocation(
+        member: next.member,
+        amountCents: next.amountCents,
+        settled: preservedSettled ?? next.member == effectivePayer,
+      );
+    }).toList();
+    trip.expenses[expenseIndex] = updated;
+    _notifyAndPersist();
+  }
+
+  void setExpenseAllocationSettled(
+    String tripId,
+    String expenseId,
+    String member,
+    bool settled,
+  ) {
+    final Trip? trip = tripById(tripId);
+    if (trip == null) return;
+    for (final Expense expense in trip.expenses) {
+      if (expense.id != expenseId) continue;
+      for (final ExpenseAllocation allocation in expense.allocations) {
+        if (allocation.member != member) continue;
+        if (allocation.settled == settled) return;
+        allocation.settled = settled;
+        _notifyAndPersist();
+        return;
+      }
+      return;
+    }
   }
 
   void removeExpense(String tripId, String expenseId) {
@@ -563,17 +757,24 @@ class AppRepository extends ChangeNotifier {
     if (trip == null) return;
     for (final Expense expense in trip.expenses) {
       if (expense.id == expenseId) {
+        final String effectivePayer = payer.trim().isEmpty ? '我' : payer.trim();
         final List<String> people = <String>{
-          payer.trim(),
+          effectivePayer,
           ...participants.map((String value) => value.trim()),
         }.where((String value) => value.isNotEmpty).toList();
         if (people.isEmpty) return;
         expense
-          ..payer = payer.trim().isEmpty ? '我' : payer.trim()
-          ..allocations = TripFinanceService.splitEqually(
-            expense.amount,
-            people,
-          );
+          ..payer = effectivePayer
+          ..allocations =
+              TripFinanceService.splitEqually(expense.amount, people)
+                  .map(
+                    (ExpenseAllocation allocation) => ExpenseAllocation(
+                      member: allocation.member,
+                      amountCents: allocation.amountCents,
+                      settled: allocation.member == effectivePayer,
+                    ),
+                  )
+                  .toList();
         _notifyAndPersist();
         return;
       }
@@ -782,7 +983,9 @@ class AppRepository extends ChangeNotifier {
   }
 
   void removeMediaReference(String tripId, String mediaId) {
-    tripById(tripId)?.media.removeWhere((MediaReference item) => item.id == mediaId);
+    tripById(
+      tripId,
+    )?.media.removeWhere((MediaReference item) => item.id == mediaId);
     _notifyAndPersist();
   }
 
@@ -834,6 +1037,9 @@ class AppRepository extends ChangeNotifier {
 
   /// 导出与本地持久化相同的版本化 JSON,便于备份和跨设备复制。
   String exportJson({bool pretty = true}) {
+    for (final Trip trip in _trips) {
+      trip.ensurePlaceCatalog();
+    }
     final Map<String, dynamic> payload = <String, dynamic>{
       'version': 2,
       'trips': _trips.map((Trip t) => t.toJson()).toList(),
@@ -925,7 +1131,8 @@ class AppRepository extends ChangeNotifier {
       if (trip.id.trim().isEmpty || trip.title.trim().isEmpty) {
         return '分享包中的行程缺少必要信息';
       }
-      if (trip.destination.trim().isEmpty || trip.endDate.isBefore(trip.startDate)) {
+      if (trip.destination.trim().isEmpty ||
+          trip.endDate.isBefore(trip.startDate)) {
         return '分享包中的行程日期或目的地无效';
       }
       if (tripById(trip.id) != null) {
@@ -951,6 +1158,7 @@ class AppRepository extends ChangeNotifier {
 
   Future<void> load() async {
     final String? content = await _storage.readText(_storageFile);
+    bool canCleanImages = false;
     if (content == null || content.isEmpty) {
       _trips = <Trip>[];
     } else {
@@ -974,12 +1182,38 @@ class AppRepository extends ChangeNotifier {
             ),
           );
         _persisted = true;
+        canCleanImages = true;
       } catch (_) {
         _trips = <Trip>[];
       }
     }
     _loaded = true;
+    if (canCleanImages) await cleanupLocalImages();
     notifyListeners();
+  }
+
+  Future<void> cleanupLocalImages() =>
+      _storage.cleanupUnusedImages(_referencedLocalImages().toList());
+
+  Set<String> _referencedLocalImages() {
+    final Set<String> paths = <String>{};
+    for (final Trip trip in _trips) {
+      trip.ensurePlaceCatalog();
+      for (final TripPlace place in trip.places) {
+        paths.addAll(place.ticketInfo?.photoPaths ?? const <String>[]);
+      }
+      for (final Expense expense in trip.expenses) {
+        final String? receiptPhotoPath = expense.receiptPhotoPath;
+        if (receiptPhotoPath != null &&
+            receiptPhotoPath.startsWith('images/')) {
+          paths.add(receiptPhotoPath);
+        }
+      }
+      for (final MediaReference media in trip.media) {
+        if (media.uri.startsWith('images/')) paths.add(media.uri);
+      }
+    }
+    return paths;
   }
 
   void _notifyAndPersist() {
@@ -990,6 +1224,7 @@ class AppRepository extends ChangeNotifier {
   Future<void> _persist() async {
     final String json = exportJson(pretty: false);
     final bool ok = await _storage.writeText(_storageFile, json);
+    if (ok) await cleanupLocalImages();
     if (ok && !_persisted) {
       _persisted = true;
       notifyListeners();

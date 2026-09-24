@@ -3,7 +3,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tripwise/main.dart';
+import 'package:tripwise/models/models.dart';
+import 'package:tripwise/pages/daily_route_edit_page.dart';
 import 'package:tripwise/services/auth_service.dart';
+import 'package:tripwise/widgets/app_scope.dart';
 
 void main() {
   setUp(() {
@@ -100,6 +103,45 @@ void main() {
     await tester.pump();
     expect(find.text('京都'), findsWidgets);
   });
+
+  testWidgets(
+    'daily route editor keeps stops compact and exposes transport fields',
+    (WidgetTester tester) async {
+      final AppRepository repo = AppRepository();
+      await repo.load();
+      final Trip trip = repo.createTrip(
+        title: '交通路线测试',
+        destination: '上海',
+        startDate: DateTime(2026, 10, 1),
+        endDate: DateTime(2026, 10, 1),
+      );
+      repo.addActivity(trip.id, 0, '学校', null, type: ActivityType.location);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AppScope(
+            repository: repo,
+            child: DailyRouteEditPage(tripId: trip.id, dayIndex: 0),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(TextField), findsNothing);
+      expect(find.text('添加地点'), findsOneWidget);
+
+      await tester.tap(find.text('添加交通'));
+      await tester.pumpAndSettle();
+      expect(find.text('行程区间'), findsOneWidget);
+      expect(find.text('起点'), findsOneWidget);
+      expect(find.text('终点'), findsOneWidget);
+      expect(find.text('车次 / 线路 / 车牌（可选）'), findsOneWidget);
+      expect(find.text('出发时间'), findsOneWidget);
+      expect(find.text('到达时间'), findsOneWidget);
+      await tester.tap(find.byTooltip('选择已添加的地点').first);
+      await tester.pumpAndSettle();
+      expect(find.byType(PopupMenuItem<String>), findsWidgets);
+    },
+  );
 
   testWidgets('profile requires login then shows personal page', (
     WidgetTester tester,

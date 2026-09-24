@@ -10,6 +10,7 @@ import '../services/platform_bridge.dart';
 import '../services/trip_intelligence_service.dart';
 import '../services/trip_share_service.dart';
 import 'trip_budget_tab.dart';
+import 'daily_route_edit_page.dart';
 import 'trip_edit_page.dart';
 import 'trip_memories_tab.dart';
 
@@ -27,6 +28,8 @@ String activityTypeLabel(ActivityType type) {
       return '购物';
     case ActivityType.free:
       return '自由';
+    case ActivityType.location:
+      return '地点';
   }
 }
 
@@ -44,6 +47,8 @@ IconData activityTypeIcon(ActivityType type) {
       return Icons.shopping_bag_outlined;
     case ActivityType.free:
       return Icons.self_improvement_outlined;
+    case ActivityType.location:
+      return Icons.place_outlined;
   }
 }
 
@@ -267,9 +272,7 @@ Future<void> showTripShareOptions(BuildContext context, Trip trip) async {
   if (context.mounted) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(content: Text(shared ? '已打开系统分享面板' : '内容已复制')),
-      );
+      ..showSnackBar(SnackBar(content: Text(shared ? '已打开系统分享面板' : '内容已复制')));
   }
 }
 
@@ -997,22 +1000,15 @@ class _ItineraryTab extends StatelessWidget {
 
   final String tripId;
 
-  Future<void> _addDialog(BuildContext context, Trip trip, int dayIndex) async {
-    final AppRepository repo = AppScope.of(context);
-    final (int, String, String?, ActivityType, String?)? input =
-        await showDialog<(int, String, String?, ActivityType, String?)>(
-          context: context,
-          builder: (BuildContext context) =>
-              _ActivityDialog(dayIndex: dayIndex),
-        );
-    if (input == null) return;
-    repo.addActivity(
-      trip.id,
-      input.$1,
-      input.$2,
-      input.$3,
-      type: input.$4,
-      note: input.$5,
+  Future<void> _editDayRoute(
+    BuildContext context,
+    Trip trip,
+    int dayIndex,
+  ) async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => DailyRouteEditPage(tripId: trip.id, dayIndex: dayIndex),
+      ),
     );
   }
 
@@ -1030,7 +1026,7 @@ class _ItineraryTab extends StatelessWidget {
             trip: trip,
             dayIndex: day,
             date: trip.startDate.add(Duration(days: day)),
-            onAdd: () => _addDialog(context, trip, day),
+            onAdd: () => _editDayRoute(context, trip, day),
           ),
         if (trip.activities.isEmpty)
           Padding(
@@ -1087,28 +1083,30 @@ class _TripInsightsCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 8),
-            ...insights.take(4).map(
-              (TripInsight insight) => Padding(
-                padding: const EdgeInsets.only(bottom: 5),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(
-                      _insightIcon(insight.severity),
-                      size: 17,
-                      color: _insightColor(colors, insight.severity),
+            ...insights
+                .take(4)
+                .map(
+                  (TripInsight insight) => Padding(
+                    padding: const EdgeInsets.only(bottom: 5),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          _insightIcon(insight.severity),
+                          size: 17,
+                          color: _insightColor(colors, insight.severity),
+                        ),
+                        const SizedBox(width: 7),
+                        Expanded(
+                          child: Text(
+                            '${insight.title} · ${insight.detail}',
+                            style: text.bodySmall,
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 7),
-                    Expanded(
-                      child: Text(
-                        '${insight.title} · ${insight.detail}',
-                        style: text.bodySmall,
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
-              ),
-            ),
             if (trip.milestones.isEmpty || hasBusyDay) ...[
               const SizedBox(height: 5),
               Wrap(
@@ -1123,10 +1121,8 @@ class _TripInsightsCard extends StatelessWidget {
                     ),
                   if (hasBusyDay)
                     FilledButton.tonalIcon(
-                      onPressed: () => repo.applyPaceMode(
-                        trip.id,
-                        comfortable: true,
-                      ),
+                      onPressed: () =>
+                          repo.applyPaceMode(trip.id, comfortable: true),
                       icon: const Icon(Icons.spa_outlined, size: 17),
                       label: const Text('调整为舒适节奏'),
                     ),
@@ -1150,10 +1146,7 @@ class _TripInsightsCard extends StatelessWidget {
     }
   }
 
-  static Color _insightColor(
-    ColorScheme colors,
-    TripInsightSeverity severity,
-  ) {
+  static Color _insightColor(ColorScheme colors, TripInsightSeverity severity) {
     switch (severity) {
       case TripInsightSeverity.info:
         return colors.primary;
@@ -1206,10 +1199,29 @@ class _DaySection extends StatelessWidget {
                   ),
                 ),
                 IconButton(
-                  tooltip: '新增安排',
-                  icon: const Icon(Icons.add_circle_outline),
+                  tooltip: '编辑当天路线',
+                  icon: const Icon(Icons.edit_outlined),
                   onPressed: onAdd,
                 ),
+                if (trip.dayCount > 1)
+                  PopupMenuButton<int>(
+                    tooltip: '对调当天路线',
+                    icon: const Icon(Icons.swap_vert),
+                    onSelected: (int targetDay) =>
+                        repo.swapDayActivities(trip.id, dayIndex, targetDay),
+                    itemBuilder: (BuildContext context) => [
+                      for (
+                        int targetDay = 0;
+                        targetDay < trip.dayCount;
+                        targetDay++
+                      )
+                        PopupMenuItem<int>(
+                          value: targetDay,
+                          enabled: targetDay != dayIndex,
+                          child: Text('与第${targetDay + 1}天对调路线'),
+                        ),
+                    ],
+                  ),
               ],
             ),
             if (conflicts.isNotEmpty)
@@ -1260,6 +1272,36 @@ class _DaySection extends StatelessWidget {
                     .reorderActivities(trip.id, dayIndex, oldIndex, newIndex),
                 itemBuilder: (BuildContext context, int index) {
                   final Activity a = items[index];
+                  final TripPlace? place = trip.placeFor(a);
+                  final ActivityType type = place?.type ?? a.type;
+                  final String title = place?.name ?? a.title;
+                  final String? description = place == null
+                      ? a.description
+                      : place.description;
+                  final String? locationTag = place == null
+                      ? a.locationTag
+                      : place.locationTag;
+                  final String? address = place == null
+                      ? a.address
+                      : place.address;
+                  final TicketInfo? ticketInfo =
+                      place?.ticketInfo ?? a.ticketInfo;
+                  final bool hasVisibleTicketInfo =
+                      ticketInfo != null &&
+                      (ticketInfo.price != null ||
+                          ticketInfo.validFrom != null ||
+                          ticketInfo.validUntil != null ||
+                          ticketInfo.photoPaths.isNotEmpty);
+                  final String transportRoute = [
+                    if (a.fromLocation?.isNotEmpty == true) a.fromLocation!,
+                    if (a.toLocation?.isNotEmpty == true) a.toLocation!,
+                  ].join(' → ');
+                  final String transportTimes = [
+                    if (a.departureTime?.isNotEmpty == true)
+                      '${a.departureTime} 出发',
+                    if (a.arrivalTime?.isNotEmpty == true)
+                      '${a.arrivalTime} 到达',
+                  ].join(' · ');
                   return Dismissible(
                     key: ValueKey<String>(a.id),
                     direction: DismissDirection.endToStart,
@@ -1275,9 +1317,38 @@ class _DaySection extends StatelessWidget {
                     onDismissed: (_) => repo.removeActivity(trip.id, a.id),
                     child: ListTile(
                       contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-                      leading: ReorderableDragStartListener(
-                        index: index,
-                        child: const Icon(Icons.drag_handle),
+                      leading: SizedBox(
+                        width: 54,
+                        child: Row(
+                          children: [
+                            ReorderableDragStartListener(
+                              index: index,
+                              child: const Icon(Icons.drag_handle, size: 18),
+                            ),
+                            const SizedBox(width: 5),
+                            Expanded(
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  CircleAvatar(
+                                    radius: 11,
+                                    backgroundColor: colors.primaryContainer,
+                                    child: Text(
+                                      '${index + 1}',
+                                      style: text.labelSmall,
+                                    ),
+                                  ),
+                                  if (index < items.length - 1)
+                                    Container(
+                                      width: 2,
+                                      height: 24,
+                                      color: colors.outlineVariant,
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                       trailing: PopupMenuButton<int>(
                         tooltip: '移动到其他天',
@@ -1300,9 +1371,9 @@ class _DaySection extends StatelessWidget {
                       title: Row(
                         children: [
                           Tooltip(
-                            message: activityTypeLabel(a.type),
+                            message: activityTypeLabel(type),
                             child: Icon(
-                              activityTypeIcon(a.type),
+                              activityTypeIcon(type),
                               size: 20,
                               color: colors.primary,
                             ),
@@ -1310,7 +1381,7 @@ class _DaySection extends StatelessWidget {
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              a.title,
+                              title,
                               style: text.bodyMedium?.copyWith(
                                 decoration: a.done
                                     ? TextDecoration.lineThrough
@@ -1323,15 +1394,116 @@ class _DaySection extends StatelessWidget {
                           ),
                         ],
                       ),
-                      subtitle: (a.time != null || a.note != null)
-                          ? Text(
-                              [
-                                if (a.time != null) a.time!,
-                                if (a.note != null) a.note!,
-                              ].join(' · '),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: text.labelSmall,
+                      subtitle:
+                          (a.time != null ||
+                              a.note != null ||
+                              (type == ActivityType.location &&
+                                  locationTag != null) ||
+                              description != null ||
+                              (type == ActivityType.sightseeing &&
+                                  hasVisibleTicketInfo) ||
+                              a.transitMode != null ||
+                              a.transitNote != null ||
+                              transportRoute.isNotEmpty ||
+                              a.vehicleNumber != null ||
+                              transportTimes.isNotEmpty ||
+                              address != null ||
+                              a.checkInTime != null ||
+                              a.checkOutTime != null)
+                          ? Padding(
+                              padding: const EdgeInsets.only(top: 5),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  if (a.time != null || a.note != null)
+                                    Text(
+                                      [
+                                        if (a.time != null) a.time!,
+                                        if (a.note != null) a.note!,
+                                      ].join(' · '),
+                                      style: text.labelSmall,
+                                    ),
+                                  if (description != null)
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 4),
+                                      child: Text(
+                                        description,
+                                        style: text.bodySmall,
+                                      ),
+                                    ),
+                                  if (type == ActivityType.sightseeing &&
+                                      hasVisibleTicketInfo)
+                                    _TicketSummary(ticketInfo: ticketInfo),
+                                  if (type == ActivityType.location &&
+                                      locationTag != null)
+                                    _RouteDetail(
+                                      icon: Icons.local_offer_outlined,
+                                      text: locationTag,
+                                    ),
+                                  if ((type == ActivityType.location ||
+                                          type == ActivityType.sightseeing) &&
+                                      address?.trim().isNotEmpty == true)
+                                    _RouteDetail(
+                                      icon: Icons.location_on_outlined,
+                                      text: address!,
+                                    ),
+                                  if (a.type == ActivityType.transport &&
+                                      (transportRoute.isNotEmpty ||
+                                          a.vehicleNumber != null ||
+                                          transportTimes.isNotEmpty))
+                                    _RouteDetail(
+                                      icon: Icons.directions_transit,
+                                      text: [
+                                        if (transportRoute.isNotEmpty)
+                                          transportRoute,
+                                        if (a.vehicleNumber != null)
+                                          a.vehicleNumber!,
+                                        if (transportTimes.isNotEmpty)
+                                          transportTimes,
+                                      ].join(' · '),
+                                    ),
+                                  if (a.type == ActivityType.hotel &&
+                                      (address != null ||
+                                          a.checkInTime != null ||
+                                          a.checkOutTime != null))
+                                    _RouteDetail(
+                                      icon: Icons.hotel_outlined,
+                                      text: [
+                                        ?address,
+                                        if (a.checkInTime != null)
+                                          '入住 ${a.checkInTime}',
+                                        if (a.checkOutTime != null)
+                                          '退房 ${a.checkOutTime}',
+                                      ].join(' · '),
+                                    ),
+                                  if (a.transitMode != null ||
+                                      a.transitNote != null)
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 6),
+                                      child: Row(
+                                        children: [
+                                          Icon(
+                                            Icons.subdirectory_arrow_right,
+                                            size: 16,
+                                            color: colors.primary,
+                                          ),
+                                          const SizedBox(width: 4),
+                                          Expanded(
+                                            child: Text(
+                                              [
+                                                if (a.transitMode != null)
+                                                  a.transitMode!,
+                                                if (a.transitNote != null)
+                                                  a.transitNote!,
+                                              ].join(' · '),
+                                              style: text.labelSmall,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                ],
+                              ),
                             )
                           : null,
                       onTap: () => repo.toggleActivity(trip.id, a.id),
@@ -1341,6 +1513,78 @@ class _DaySection extends StatelessWidget {
               ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _RouteDetail extends StatelessWidget {
+  const _RouteDetail({required this.icon, required this.text});
+
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 6),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, size: 16, color: Theme.of(context).colorScheme.primary),
+        const SizedBox(width: 5),
+        Expanded(
+          child: Text(text, style: Theme.of(context).textTheme.labelSmall),
+        ),
+      ],
+    ),
+  );
+}
+
+class _TicketSummary extends StatelessWidget {
+  const _TicketSummary({required this.ticketInfo});
+
+  final TicketInfo ticketInfo;
+
+  static String _date(DateTime date) =>
+      '${date.year.toString().padLeft(4, '0')}-'
+      '${date.month.toString().padLeft(2, '0')}-'
+      '${date.day.toString().padLeft(2, '0')}';
+
+  @override
+  Widget build(BuildContext context) {
+    final String currency = ticketInfo.currency.trim();
+    final String price = ticketInfo.price?.toStringAsFixed(2) ?? '';
+    final String priceLabel = currency.isEmpty ? price : '$currency $price';
+    final List<String> details = [
+      if (ticketInfo.price != null) '票价 $priceLabel',
+      if (ticketInfo.validFrom != null || ticketInfo.validUntil != null)
+        '有效期 ${ticketInfo.validFrom == null ? '不限' : _date(ticketInfo.validFrom!)}'
+            ' 至 ${ticketInfo.validUntil == null ? '不限' : _date(ticketInfo.validUntil!)}',
+      if (ticketInfo.photoPaths.isNotEmpty)
+        '${ticketInfo.photoPaths.length} 张门票照片',
+    ];
+    if (details.isEmpty) return const SizedBox.shrink();
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            Icons.confirmation_number_outlined,
+            size: 16,
+            color: Theme.of(context).colorScheme.primary,
+          ),
+          const SizedBox(width: 5),
+          Expanded(
+            child: Text(
+              details.join(' · '),
+              softWrap: true,
+              overflow: TextOverflow.clip,
+              style: Theme.of(context).textTheme.labelSmall,
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -1,0 +1,2 @@
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "Verify optional fields remain safe for legacy backups and repository mutations persist."}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "Review end-to-end data flow from form selection to persisted and rendered itinerary data."}
