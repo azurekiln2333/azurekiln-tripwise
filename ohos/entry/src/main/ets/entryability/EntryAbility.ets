@@ -10,15 +10,42 @@ import { fileIo as fs, picker } from '@kit.CoreFileKit';
 import { photoAccessHelper } from '@kit.MediaLibraryKit';
 import { authentication } from '@kit.AccountKit';
 import { systemShare } from '@kit.ShareKit';
-import { common } from '@kit.AbilityKit';
+import { abilityAccessCtrl, common } from '@kit.AbilityKit';
+import { geoLocationManager } from '@kit.LocationKit';
+import { calendarManager } from '@kit.CalendarKit';
 import { AGENT_ID, AGENT_ENTRY_QUERY_KEY, AGENT_ENTRY_VISIBLE_KEY } from '../agent/AgentConfig';
+import { PetalMapPlatformViewFactory } from './PetalMapPlatformViewFactory';
+import { mapCommon, navi, site } from '@kit.MapKit';
 
 const AGENT_CHANNEL = 'tripwise/agent';
 const STORAGE_CHANNEL = 'tripwise/storage';
 const PLATFORM_CHANNEL = 'tripwise/platform';
 const HUAWEI_CHANNEL = 'tripwise/huawei_account';
+const CALENDAR_CHANNEL = 'tripwise/calendar';
+const MAP_SERVICE_CHANNEL = 'tripwise/map/service';
+const MAP_VIEW_CHANNEL = 'tripwise/map/view';
+const MAP_VIEW_TYPE = 'tripwise/map';
 const HILOG_DOMAIN = 0x0001;
 const TAG = 'TripwiseAgent';
+
+interface PetalMapPlacePayload {
+  id: string;
+  name: string;
+  address: string;
+  longitude: number;
+  latitude: number;
+}
+
+interface PetalRouteCoordinate {
+  longitude: number;
+  latitude: number;
+}
+
+interface PetalRouteSegmentPayload {
+  polyline: Array<PetalRouteCoordinate>;
+  distanceMeters: number;
+  durationSeconds: number;
+}
 
 export default class EntryAbility extends FlutterAbility {
   private agentController: FunctionController = new FunctionController();
@@ -128,6 +155,361 @@ export default class EntryAbility extends FlutterAbility {
         this.onStorageCall(call, result);
       },
     });
+
+    const calendarChannel = new MethodChannel(
+      flutterEngine.getDartExecutor(),
+      CALENDAR_CHANNEL,
+    );
+    calendarChannel.setMethodCallHandler({
+      onMethodCall: (call: MethodCall, result: MethodResult): void => {
+        this.onCalendarCall(call, result, abilityContext);
+      },
+    });
+
+    const mapViewChannel = new MethodChannel(
+      flutterEngine.getDartExecutor(),
+      MAP_VIEW_CHANNEL,
+    );
+    const mapViewFactory = new PetalMapPlatformViewFactory(mapViewChannel);
+    flutterEngine.getPlatformViewsController()?.getRegistry().registerViewFactory(
+      MAP_VIEW_TYPE,
+      mapViewFactory,
+    );
+    mapViewChannel.setMethodCallHandler({
+      onMethodCall: (call: MethodCall, result: MethodResult): void => {
+        if (call.method !== 'updateMap') {
+          result.notImplemented();
+          return;
+        }
+        const viewId = call.argument('viewId') as number;
+        const markers = call.argument('markers') as Object;
+        const routes = call.argument('routes') as Object;
+        const initialCenter = call.argument('initialCenter') as Object | null | undefined;
+        const selectedMarkerId = call.argument('selectedMarkerId') as Object;
+        const bottomInsetPixels = call.argument('bottomInsetPixels') as Object | null | undefined;
+        if (typeof viewId !== 'number' || !Number.isInteger(viewId)) {
+          result.error('INVALID_ARGUMENT', 'INVALID_ARGUMENT', null);
+          return;
+        }
+        if (!mapViewFactory.updateMap(viewId, markers, routes, initialCenter,
+          selectedMarkerId, bottomInsetPixels)) {
+          result.error('MAP_VIEW_NOT_FOUND', 'MAP_VIEW_NOT_FOUND', null);
+          return;
+        }
+        result.success(null);
+      },
+    });
+
+    const mapServiceChannel = new MethodChannel(
+      flutterEngine.getDartExecutor(),
+      MAP_SERVICE_CHANNEL,
+    );
+    mapServiceChannel.setMethodCallHandler({
+      onMethodCall: (call: MethodCall, result: MethodResult): void => {
+        this.onMapServiceCall(call, result, abilityContext);
+      },
+    });
+  }
+
+  private onMapServiceCall(
+    call: MethodCall,
+    result: MethodResult,
+    context: common.UIAbilityContext,
+  ): void {
+    if (call.method === 'currentLocation') {
+      abilityAccessCtrl.createAtManager().requestPermissionsFromUser(context,
+        ['ohos.permission.APPROXIMATELY_LOCATION', 'ohos.permission.LOCATION'])
+        .then((permissionResult) => {
+          if (!permissionResult.authResults.some((status: number) => status === 0)) {
+            result.error('LOCATION_PERMISSION_DENIED', 'LOCATION_PERMISSION_DENIED', null);
+            return;
+          }
+          geoLocationManager.getCurrentLocation()
+            .then((location) => result.success({
+              longitude: location.longitude,
+              latitude: location.latitude,
+            }))
+            .catch((error: BusinessError) => {
+              hilog.error(HILOG_DOMAIN, TAG, 'location failed: %{public}s', JSON.stringify(error));
+              result.error('LOCATION_UNAVAILABLE', 'LOCATION_UNAVAILABLE', null);
+            });
+        })
+        .catch((error: BusinessError) => {
+          hilog.error(HILOG_DOMAIN, TAG, 'location permission failed: %{public}s', JSON.stringify(error));
+          result.error('LOCATION_PERMISSION_DENIED', 'LOCATION_PERMISSION_DENIED', null);
+        });
+      return;
+    }
+
+    if (call.method === 'nearbyAttractions') {
+      const longitude = call.argument('longitude') as number;
+      const latitude = call.argument('latitude') as number;
+      if (!this.isValidCoordinate(longitude, latitude)) {
+        result.error('INVALID_ARGUMENT', 'INVALID_ARGUMENT', null);
+        return;
+      }
+      site.nearbySearch(context, {
+        query: '景点',
+        location: { longitude: longitude, latitude: latitude },
+        radius: 15000,
+        pageSize: 20,
+      }).then((response: site.NearbySearchResult) => {
+        result.success({ places: this.mapPlaces(response.sites) });
+      }).catch((error: BusinessError) => this.replyMapError(result, error, false));
+      return;
+    }
+
+    if (call.method === 'searchPlaces') {
+      const keyword = call.argument('keyword') as string;
+      const city = call.argument('city') as string;
+      if (typeof keyword !== 'string' || keyword.trim().length === 0) {
+        result.error('INVALID_ARGUMENT', 'INVALID_ARGUMENT', null);
+        return;
+      }
+      const query = typeof city === 'string' && city.trim().length > 0
+        ? `${city.trim()} ${keyword.trim()}`
+        : keyword.trim();
+      site.searchByText(context, { query: query })
+        .then((response: site.SearchByTextResult) => {
+          result.success({ places: this.mapPlaces(response.sites) });
+        })
+        .catch((error: BusinessError) => this.replyMapError(result, error, false));
+      return;
+    }
+
+    if (call.method === 'geocode') {
+      const address = call.argument('address') as string;
+      const city = call.argument('city') as string;
+      if (typeof address !== 'string' || address.trim().length === 0) {
+        result.error('INVALID_ARGUMENT', 'INVALID_ARGUMENT', null);
+        return;
+      }
+      const query = typeof city === 'string' && city.trim().length > 0
+        ? `${city.trim()} ${address.trim()}`
+        : address.trim();
+      site.geocode(context, { query: query })
+        .then((response: site.GeocodeResult) => {
+          result.success({ places: this.mapPlaces(response.sites) });
+        })
+        .catch((error: BusinessError) => this.replyMapError(result, error, false));
+      return;
+    }
+
+    if (call.method === 'planRoute') {
+      this.planPetalRoute(call, result, context);
+      return;
+    }
+
+    result.notImplemented();
+  }
+
+  private mapPlaces(sites: Array<site.Site> | undefined): Array<PetalMapPlacePayload> {
+    const places: Array<PetalMapPlacePayload> = [];
+    if (sites === undefined) {
+      return places;
+    }
+    for (const place of sites) {
+      const point = place.location;
+      if (point === undefined || !this.isValidCoordinate(point.longitude, point.latitude)) {
+        continue;
+      }
+      const mappedPlace: PetalMapPlacePayload = {
+        id: place.siteId,
+        name: place.name ?? '',
+        address: place.formatAddress ?? '',
+        longitude: point.longitude,
+        latitude: point.latitude,
+      };
+      places.push(mappedPlace);
+    }
+    return places;
+  }
+
+  private planPetalRoute(
+    call: MethodCall,
+    result: MethodResult,
+    context: common.UIAbilityContext,
+  ): void {
+    const mode = call.argument('mode') as string;
+    const rawPoints = call.argument('points') as Array<Object>;
+    if (mode !== 'driving' && mode !== 'walking' && mode !== 'cycling') {
+      result.error('MAP_UNSUPPORTED_MODE', 'MAP_UNSUPPORTED_MODE', null);
+      return;
+    }
+    if (!Array.isArray(rawPoints) || rawPoints.length < 2) {
+      result.error('INVALID_ARGUMENT', 'INVALID_ARGUMENT', null);
+      return;
+    }
+
+    const points: Array<mapCommon.LatLng> = [];
+    for (const rawPoint of rawPoints) {
+      const point = rawPoint as Map<string, Object>;
+      const longitude = point.get('longitude');
+      const latitude = point.get('latitude');
+      if (typeof longitude !== 'number' || typeof latitude !== 'number' ||
+        !this.isValidCoordinate(longitude, latitude)) {
+        result.error('INVALID_ARGUMENT', 'INVALID_ARGUMENT', null);
+        return;
+      }
+      points.push({ longitude: longitude, latitude: latitude });
+    }
+
+    this.planRouteSegments(mode, points, context)
+      .then((segments: Array<PetalRouteSegmentPayload>) => result.success({ mode: mode, segments: segments }))
+      .catch((error: BusinessError) => this.replyMapError(result, error, true));
+  }
+
+  private async planRouteSegments(
+    mode: string,
+    points: Array<mapCommon.LatLng>,
+    context: common.UIAbilityContext,
+  ): Promise<Array<PetalRouteSegmentPayload>> {
+    const segments: Array<PetalRouteSegmentPayload> = [];
+    for (let index = 0; index < points.length - 1; index++) {
+      const start = points[index];
+      const end = points[index + 1];
+      const params: navi.RouteParams = {
+        origins: [{ longitude: start.longitude, latitude: start.latitude }],
+        destination: { longitude: end.longitude, latitude: end.latitude },
+      };
+      let response: navi.RouteResult;
+      if (mode === 'driving') {
+        response = await navi.getDrivingRoutes(context, params as navi.DrivingRouteParams);
+      } else if (mode === 'walking') {
+        response = await navi.getWalkingRoutes(context, params);
+      } else {
+        response = await navi.getCyclingRoutes(context, params);
+      }
+      const route = response.routes[0];
+      if (route === undefined) {
+        throw new Error('MAP_ROUTE_FAILED');
+      }
+      const overview = route.overviewPolyline;
+      if (overview === undefined || overview.length < 2) {
+        throw new Error('MAP_ROUTE_FAILED');
+      }
+      const polyline: Array<PetalRouteCoordinate> = [];
+      for (const coordinate of overview) {
+        const routeCoordinate: PetalRouteCoordinate = {
+          longitude: coordinate.longitude,
+          latitude: coordinate.latitude,
+        };
+        polyline.push(routeCoordinate);
+      }
+      let distanceMeters: number = 0;
+      let durationSeconds: number = 0;
+      for (const step of route.steps) {
+        distanceMeters += step.distance ?? 0;
+        durationSeconds += step.duration ?? 0;
+      }
+      const segment: PetalRouteSegmentPayload = {
+        polyline: polyline,
+        distanceMeters: distanceMeters,
+        durationSeconds: durationSeconds,
+      };
+      segments.push(segment);
+    }
+    return segments;
+  }
+
+  private isValidCoordinate(longitude: number, latitude: number): boolean {
+    return Number.isFinite(longitude) && Number.isFinite(latitude) &&
+      longitude >= -180 && longitude <= 180 && latitude >= -90 && latitude <= 90;
+  }
+
+  private replyMapError(result: MethodResult, error: BusinessError, isRoute: boolean): void {
+    let code = isRoute ? 'MAP_ROUTE_FAILED' : 'MAP_UNAVAILABLE';
+    if (error.code === 401) {
+      code = 'INVALID_ARGUMENT';
+    } else if (error.code === 1002600002) {
+      code = 'MAP_NETWORK_UNAVAILABLE';
+    } else if (error.code === 1002600003) {
+      code = 'MAP_AUTH_FAILED';
+    } else if (error.code === 1002600004) {
+      code = 'MAP_NOT_ENABLED';
+    } else if (error.code === 1002603001) {
+      code = 'MAP_NO_RESULT';
+    }
+    result.error(code, code, null);
+  }
+
+  private onCalendarCall(
+    call: MethodCall,
+    result: MethodResult,
+    context: common.UIAbilityContext,
+  ): void {
+    if (call.method !== 'addTicketReminder') {
+      result.notImplemented();
+      return;
+    }
+
+    const title = call.argument('title') as string;
+    const description = call.argument('description') as string;
+    const location = call.argument('location') as string;
+    const startTimeMs = call.argument('startTimeMs') as number;
+    const endTimeMs = call.argument('endTimeMs') as number;
+    const isAllDay = call.argument('isAllDay') as boolean;
+    const reminderMinutes = call.argument('reminderMinutes') as Array<number>;
+
+    if (typeof title !== 'string' || title.trim().length === 0 ||
+      typeof description !== 'string' || typeof location !== 'string' ||
+      typeof startTimeMs !== 'number' || !Number.isInteger(startTimeMs) ||
+      startTimeMs < 1000000000000 || startTimeMs > 9999999999999 ||
+      typeof endTimeMs !== 'number' || !Number.isInteger(endTimeMs) ||
+      endTimeMs <= startTimeMs || endTimeMs > 9999999999999 ||
+      typeof isAllDay !== 'boolean' || !Array.isArray(reminderMinutes)) {
+      result.error('INVALID_ARGUMENT', 'INVALID_ARGUMENT', null);
+      return;
+    }
+    for (const minutes of reminderMinutes) {
+      if (typeof minutes !== 'number' || !Number.isInteger(minutes) || minutes < 0) {
+        result.error('INVALID_ARGUMENT', 'INVALID_ARGUMENT', null);
+        return;
+      }
+    }
+
+    const event: calendarManager.Event = {
+      type: calendarManager.EventType.NORMAL,
+      title: title,
+      description: description,
+      location: { location: location },
+      startTime: startTimeMs,
+      endTime: endTimeMs,
+      isAllDay: isAllDay,
+      reminderTime: reminderMinutes,
+    };
+
+    try {
+      calendarManager.getCalendarManager(context).editEvent(event)
+        .then((eventId: number) => {
+          if (eventId < 0) {
+            result.success({ status: 'cancelled' });
+          } else if (eventId > 0) {
+            result.success({ status: 'saved', eventId: eventId });
+          } else {
+            result.error('FAILED', 'FAILED', null);
+          }
+        })
+        .catch((err: BusinessError) => this.replyCalendarError(result, err));
+    } catch (err) {
+      this.replyCalendarError(result, err as BusinessError);
+    }
+  }
+
+  private replyCalendarError(result: MethodResult, err: BusinessError): void {
+    if (err.code === 801) {
+      result.error('CALENDAR_UNSUPPORTED', 'CALENDAR_UNSUPPORTED', null);
+      return;
+    }
+    if (err.code === 201) {
+      result.error('PERMISSION_DENIED', 'PERMISSION_DENIED', null);
+      return;
+    }
+    if (err.code === 401) {
+      result.error('INVALID_ARGUMENT', 'INVALID_ARGUMENT', null);
+      return;
+    }
+    result.error('FAILED', 'FAILED', null);
   }
 
   // Kit 仅在 HarmonyOS 6.0(20)+ 真机可用；任何失败都按“不支持”返回，由 Flutter 侧走演示模式。

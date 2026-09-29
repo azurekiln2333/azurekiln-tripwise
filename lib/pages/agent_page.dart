@@ -1,9 +1,19 @@
 import 'package:flutter/material.dart';
 
+import 'package:tripwise/l10n/app_localizations.dart';
 import '../models/models.dart';
 import '../services/agent_service.dart';
 import '../widgets/app_scope.dart';
 import 'trip_detail_page.dart';
+
+String _packingTemplateLabel(AppLocalizations l10n, String? template) =>
+    switch (template) {
+      '海岛' => l10n.agentPackingTemplateIsland,
+      '城市漫步' => l10n.agentPackingTemplateCityWalk,
+      '徒步' => l10n.agentPackingTemplateHiking,
+      '冬季' => l10n.agentPackingTemplateWinter,
+      _ => l10n.agentPackingTemplateGeneral,
+    };
 
 class _AgentMessage {
   const _AgentMessage({
@@ -29,18 +39,24 @@ class AgentPage extends StatefulWidget {
 class _AgentPageState extends State<AgentPage> {
   final TextEditingController _inputController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
-  final List<_AgentMessage> _messages = <_AgentMessage>[
-    const _AgentMessage(
-      text:
-          '你好,我是行程有谱智能体。告诉我目的地、天数或你的偏好,'
-          '我来帮你安排;生成后可一键存入“我的行程”。',
-      fromUser: false,
-    ),
-  ];
+  final List<_AgentMessage> _messages = <_AgentMessage>[];
+  bool _welcomeAdded = false;
+  String? _welcomeLocaleName;
   bool _sending = false;
   bool _nativeAvailable = false;
 
-  late final AgentBrain _brain = AgentBrain(AppScope.of(context));
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    if (!_welcomeAdded) {
+      _messages.add(_AgentMessage(text: l10n.agentWelcome, fromUser: false));
+      _welcomeAdded = true;
+    } else if (_messages.length == 1 && _welcomeLocaleName != l10n.localeName) {
+      _messages[0] = _AgentMessage(text: l10n.agentWelcome, fromUser: false);
+    }
+    _welcomeLocaleName = l10n.localeName;
+  }
 
   @override
   void initState() {
@@ -55,14 +71,15 @@ class _AgentPageState extends State<AgentPage> {
   }
 
   Future<void> _launchNativeAgent() async {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final bool launched = await AgentService.instance.launchAgent(
-      prompt: '请帮我规划一次旅行',
+      prompt: l10n.agentDefaultPrompt,
     );
     if (!mounted) return;
     if (!launched) {
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(const SnackBar(content: Text('当前平台暂未配置小艺原生 Agent 适配')));
+      ).showSnackBar(SnackBar(content: Text(l10n.agentNativeUnavailable)));
     }
   }
 
@@ -89,8 +106,11 @@ class _AgentPageState extends State<AgentPage> {
     _scrollToBottom();
 
     await Future<void>.delayed(const Duration(milliseconds: 320));
-    final AgentReply reply = _brain.think(message);
     if (!mounted) return;
+    final AgentReply reply = AgentBrain(
+      AppScope.of(context),
+      l10n: AppLocalizations.of(context),
+    ).think(message);
     setState(() {
       _messages.add(
         _AgentMessage(
@@ -107,6 +127,7 @@ class _AgentPageState extends State<AgentPage> {
 
   Future<void> _runAction(AgentAction action) async {
     final AppRepository repo = AppScope.of(context);
+    final AppLocalizations l10n = AppLocalizations.of(context);
     switch (action.kind) {
       case AgentActionKind.createTrip:
         final Destination? dest = repo.destinationById(action.destinationId!);
@@ -128,7 +149,11 @@ class _AgentPageState extends State<AgentPage> {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('已按“${action.template ?? '通用'}”生成行李清单,可在行程详情里查看'),
+            content: Text(
+              l10n.agentPackingGenerated(
+                _packingTemplateLabel(l10n, action.template),
+              ),
+            ),
           ),
         );
         break;
@@ -142,16 +167,20 @@ class _AgentPageState extends State<AgentPage> {
       case AgentActionKind.generatePreparation:
         repo.addDefaultMilestones(action.tripId!);
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('已生成出发准备清单,可在行程详情的准备页签查看')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(l10n.agentPreparationGenerated)));
         break;
       case AgentActionKind.applyPace:
         repo.applyPaceMode(action.tripId!, comfortable: action.comfortable);
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(action.comfortable ? '已调整为舒适节奏' : '已调整为紧凑节奏'),
+            content: Text(
+              action.comfortable
+                  ? l10n.agentPaceComfortable
+                  : l10n.agentPaceCompact,
+            ),
           ),
         );
         break;
@@ -169,6 +198,7 @@ class _AgentPageState extends State<AgentPage> {
   Widget build(BuildContext context) {
     final ColorScheme colors = Theme.of(context).colorScheme;
     final TextTheme text = Theme.of(context).textTheme;
+    final AppLocalizations l10n = AppLocalizations.of(context);
     return Scaffold(
       appBar: AppBar(
         titleSpacing: 4,
@@ -176,17 +206,17 @@ class _AgentPageState extends State<AgentPage> {
           children: [
             Icon(Icons.auto_awesome, size: 22, color: colors.primary),
             const SizedBox(width: 8),
-            const Text('旅行智能体'),
+            Text(l10n.agentPageTitle),
           ],
         ),
         actions: [
           IconButton(
-            tooltip: '拉起小艺',
+            tooltip: l10n.agentLaunchXiaoyiTooltip,
             onPressed: _launchNativeAgent,
             icon: const Icon(Icons.open_in_new),
           ),
           IconButton(
-            tooltip: '清空对话',
+            tooltip: l10n.agentClearConversationTooltip,
             onPressed: _messages.length <= 1
                 ? null
                 : () => setState(
@@ -215,8 +245,8 @@ class _AgentPageState extends State<AgentPage> {
                 Expanded(
                   child: Text(
                     _nativeAvailable
-                        ? '已连接小艺原生智能体能力'
-                        : '本地智能体模式 · 可一键拉起小艺原生 Agent',
+                        ? l10n.agentNativeConnected
+                        : l10n.agentLocalMode,
                     style: text.labelMedium?.copyWith(
                       color: colors.onSurfaceVariant,
                     ),
@@ -256,15 +286,15 @@ class _AgentPageState extends State<AgentPage> {
                       maxLines: 4,
                       textInputAction: TextInputAction.send,
                       onSubmitted: (String value) => _send(),
-                      decoration: const InputDecoration(
-                        hintText: '说说你的旅行想法',
+                      decoration: InputDecoration(
+                        hintText: l10n.agentInputHint,
                         prefixIcon: Icon(Icons.chat_bubble_outline),
                       ),
                     ),
                   ),
                   const SizedBox(width: 8),
                   IconButton.filled(
-                    tooltip: '发送消息',
+                    tooltip: l10n.agentSendMessage,
                     onPressed: _sending ? null : () => _send(),
                     icon: const Icon(Icons.arrow_upward),
                   ),
@@ -288,6 +318,7 @@ class _MessageBubble extends StatelessWidget {
   Widget build(BuildContext context) {
     final ColorScheme colors = Theme.of(context).colorScheme;
     final TextTheme text = Theme.of(context).textTheme;
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final Color bubbleColor = message.fromUser
         ? colors.primary
         : colors.surfaceContainerHighest;
@@ -318,7 +349,7 @@ class _MessageBubble extends StatelessWidget {
               FilledButton.tonalIcon(
                 onPressed: () => onAction(action),
                 icon: const Icon(Icons.auto_awesome, size: 16),
-                label: Text(action.label),
+                label: Text(_actionLabel(context, l10n, action)),
                 style: FilledButton.styleFrom(
                   visualDensity: VisualDensity.compact,
                 ),
@@ -327,7 +358,7 @@ class _MessageBubble extends StatelessWidget {
             if (!message.fromUser && message.source != null) ...[
               const SizedBox(height: 7),
               Text(
-                message.source!,
+                _sourceLabel(l10n, message.source!),
                 style: text.labelSmall?.copyWith(
                   color: foreground.withValues(alpha: .62),
                 ),
@@ -338,6 +369,56 @@ class _MessageBubble extends StatelessWidget {
       ),
     );
   }
+
+  String _actionLabel(
+    BuildContext context,
+    AppLocalizations l10n,
+    AgentAction action,
+  ) {
+    final AppRepository repo = AppScope.of(context);
+    switch (action.kind) {
+      case AgentActionKind.createTrip:
+        final Destination? destination = repo.destinationById(
+          action.destinationId ?? '',
+        );
+        if (destination == null) return l10n.agentActionCreateTrip;
+        if (action.days == null) {
+          return l10n.agentActionCreateTripForSeason(destination.name);
+        }
+        return l10n.agentActionCreateTripForDays(
+          destination.name,
+          action.days!,
+          action.compact
+              ? l10n.agentActionComfortablePace
+              : l10n.agentActionCompactPace,
+        );
+      case AgentActionKind.addPacking:
+        final Trip? trip = action.tripId == null
+            ? null
+            : repo.tripById(action.tripId!);
+        return l10n.agentActionFillPacking(
+          _packingTemplateLabel(l10n, action.template),
+          trip?.title ?? '',
+        );
+      case AgentActionKind.openTrip:
+        return l10n.agentActionOpenTrip;
+      case AgentActionKind.generatePreparation:
+        return l10n.agentActionGeneratePreparation;
+      case AgentActionKind.applyPace:
+        return action.comfortable
+            ? l10n.agentActionApplyComfortablePace
+            : l10n.agentActionApplyCompactPace;
+    }
+  }
+
+  String _sourceLabel(AppLocalizations l10n, String source) => switch (source) {
+    'localAssistant' => l10n.agentSourceLocal,
+    'localItineraryEngine' => l10n.agentSourceItineraryEngine,
+    'localPackingEngine' => l10n.agentSourcePackingEngine,
+    'destinationCatalog' => l10n.agentSourceDestinationCatalog,
+    'localTripAnalysis' => l10n.agentSourceItineraryAnalysis,
+    _ => source,
+  };
 }
 
 class _TypingIndicator extends StatelessWidget {
@@ -376,18 +457,19 @@ class _PromptChips extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const List<String> prompts = <String>[
-      '规划京都4天',
-      '大理5天要带什么',
-      '几月去冰岛好',
-      '推荐适合秋天的地方',
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final List<String> localizedPrompts = <String>[
+      l10n.agentPromptKyoto,
+      l10n.agentPromptDaliPacking,
+      l10n.agentPromptIcelandSeason,
+      l10n.agentPromptAutumnDestinations,
     ];
     return SizedBox(
       height: 48,
       child: ListView.separated(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
         scrollDirection: Axis.horizontal,
-        itemCount: prompts.length,
+        itemCount: localizedPrompts.length,
         separatorBuilder: (_, int index) => const SizedBox(width: 8),
         itemBuilder: (BuildContext context, int index) => ActionChip(
           avatar: Icon(
@@ -395,8 +477,8 @@ class _PromptChips extends StatelessWidget {
             size: 15,
             color: Theme.of(context).colorScheme.primary,
           ),
-          label: Text(prompts[index]),
-          onPressed: () => onSelected(prompts[index]),
+          label: Text(localizedPrompts[index]),
+          onPressed: () => onSelected(localizedPrompts[index]),
         ),
       ),
     );

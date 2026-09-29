@@ -1,4 +1,6 @@
+import '../l10n/app_localizations.dart';
 import '../models/models.dart';
+import 'transport_schedule_service.dart';
 
 enum CalendarEntryKind { trip, activity, booking }
 
@@ -38,8 +40,9 @@ class TripPlannerService {
 
   static List<CalendarEntry> entriesOnDate(
     Iterable<Trip> trips,
-    DateTime date,
-  ) {
+    DateTime date, {
+    required AppLocalizations l10n,
+  }) {
     final DateTime target = date.withoutTime();
     final List<CalendarEntry> entries = <CalendarEntry>[];
     for (final Trip trip in trips) {
@@ -57,14 +60,22 @@ class TripPlannerService {
               subtitle: trip.destination,
             ),
           );
-          for (final Activity activity in trip.activitiesOf(day)) {
+          for (final Activity activity
+              in TransportScheduleService.activitiesForDay(trip, day)) {
             entries.add(
               CalendarEntry(
                 tripId: trip.id,
                 date: tripDate,
                 title: activity.title,
                 kind: CalendarEntryKind.activity,
-                subtitle: activity.time,
+                subtitle: activity.type == ActivityType.transport
+                    ? TransportScheduleService.formatForDay(
+                        trip,
+                        activity,
+                        day,
+                        l10n: l10n,
+                      )
+                    : activity.time,
               ),
             );
           }

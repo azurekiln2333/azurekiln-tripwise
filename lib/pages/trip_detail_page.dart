@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:intl/intl.dart' as intl;
+import 'package:tripwise/l10n/app_localizations.dart';
 
 import '../data/seed_data.dart';
+import '../l10n/app_labels.dart' as app_labels;
+import '../l10n/trip_insight_messages.dart';
 import '../models/models.dart';
 import '../services/trip_planner_service.dart';
 import '../widgets/app_scope.dart';
@@ -9,29 +13,15 @@ import '../widgets/common.dart';
 import '../services/platform_bridge.dart';
 import '../services/trip_intelligence_service.dart';
 import '../services/trip_share_service.dart';
+import '../services/transport_schedule_service.dart';
 import 'trip_budget_tab.dart';
 import 'daily_route_edit_page.dart';
+import 'daily_route_preview_page.dart';
 import 'trip_edit_page.dart';
 import 'trip_memories_tab.dart';
-
-String activityTypeLabel(ActivityType type) {
-  switch (type) {
-    case ActivityType.sightseeing:
-      return '游览';
-    case ActivityType.transport:
-      return '交通';
-    case ActivityType.food:
-      return '餐饮';
-    case ActivityType.hotel:
-      return '住宿';
-    case ActivityType.shopping:
-      return '购物';
-    case ActivityType.free:
-      return '自由';
-    case ActivityType.location:
-      return '地点';
-  }
-}
+import 'ticket_reservations_tab.dart';
+import 'trip_activity_detail_page.dart';
+import 'trip_attractions_tab.dart';
 
 IconData activityTypeIcon(ActivityType type) {
   switch (type) {
@@ -52,18 +42,13 @@ IconData activityTypeIcon(ActivityType type) {
   }
 }
 
-String bookingTypeLabel(BookingType type) {
-  switch (type) {
-    case BookingType.flight:
-      return '机票';
-    case BookingType.hotel:
-      return '酒店';
-    case BookingType.train:
-      return '车票';
-    case BookingType.other:
-      return '其他';
-  }
-}
+String bookingTypeLabel(AppLocalizations l10n, BookingType type) =>
+    switch (type) {
+      BookingType.flight => l10n.tripDetailBookingFlight,
+      BookingType.hotel => l10n.tripDetailBookingHotel,
+      BookingType.train => l10n.tripDetailBookingTrain,
+      BookingType.other => l10n.tripDetailBookingOther,
+    };
 
 IconData bookingTypeIcon(BookingType type) {
   switch (type) {
@@ -78,37 +63,23 @@ IconData bookingTypeIcon(BookingType type) {
   }
 }
 
-String moodLabel(Mood mood) {
-  switch (mood) {
-    case Mood.okay:
-      return '😐 一般';
-    case Mood.fine:
-      return '🙂 还行';
-    case Mood.happy:
-      return '😄 开心';
-    case Mood.surprised:
-      return '🤩 惊喜';
-    case Mood.unforgettable:
-      return '🥹 难忘';
-  }
-}
+String moodLabel(AppLocalizations l10n, Mood mood) => switch (mood) {
+  Mood.okay => l10n.tripDetailMoodOkay,
+  Mood.fine => l10n.tripDetailMoodFine,
+  Mood.happy => l10n.tripDetailMoodHappy,
+  Mood.surprised => l10n.tripDetailMoodSurprised,
+  Mood.unforgettable => l10n.tripDetailMoodUnforgettable,
+};
 
-String milestoneKindLabel(MilestoneKind kind) {
-  switch (kind) {
-    case MilestoneKind.document:
-      return '证件';
-    case MilestoneKind.visa:
-      return '签证';
-    case MilestoneKind.insurance:
-      return '保险';
-    case MilestoneKind.payment:
-      return '支付';
-    case MilestoneKind.departure:
-      return '出发';
-    case MilestoneKind.custom:
-      return '自定义';
-  }
-}
+String milestoneKindLabel(AppLocalizations l10n, MilestoneKind kind) =>
+    switch (kind) {
+      MilestoneKind.document => l10n.tripDetailMilestoneDocument,
+      MilestoneKind.visa => l10n.tripDetailMilestoneVisa,
+      MilestoneKind.insurance => l10n.tripDetailMilestoneInsurance,
+      MilestoneKind.payment => l10n.tripDetailMilestonePayment,
+      MilestoneKind.departure => l10n.tripDetailMilestoneDeparture,
+      MilestoneKind.custom => l10n.tripDetailMilestoneCustom,
+    };
 
 IconData milestoneKindIcon(MilestoneKind kind) {
   switch (kind) {
@@ -135,31 +106,39 @@ class TripDetailPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final AppRepository repo = AppScope.of(context);
     final Trip? trip = repo.tripById(tripId);
     if (trip == null) {
       return Scaffold(
         appBar: AppBar(),
-        body: const EmptyState(
+        body: EmptyState(
           icon: Icons.explore_off_outlined,
-          title: '行程不存在',
-          message: '这条行程可能已被删除。',
+          title: l10n.tripDetailMissingTitle,
+          message: l10n.tripDetailMissingMessage,
         ),
       );
     }
     return DefaultTabController(
-      length: 9,
+      length: 11,
       child: Scaffold(
         appBar: AppBar(
-          title: Text(trip.title),
+          title: Tooltip(
+            message: trip.title,
+            child: Text(
+              trip.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
           actions: [
             IconButton(
-              tooltip: '复制分享文本',
+              tooltip: l10n.tripDetailShareTrip,
               icon: const Icon(Icons.ios_share_outlined),
               onPressed: () => showTripShareOptions(context, trip),
             ),
             IconButton(
-              tooltip: '编辑行程',
+              tooltip: l10n.tripDetailEditTrip,
               icon: const Icon(Icons.edit_outlined),
               onPressed: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(
@@ -168,33 +147,42 @@ class TripDetailPage extends StatelessWidget {
               ),
             ),
             IconButton(
-              tooltip: '删除行程',
+              tooltip: l10n.tripDetailDeleteTrip,
               icon: const Icon(Icons.delete_outline),
               onPressed: () async {
                 final bool ok = await confirmDialog(
                   context,
-                  title: '删除行程',
-                  content: '确定删除「${trip.title}」吗?行程单、预订、待办与行李清单会一并删除。',
+                  title: l10n.tripDetailDeleteTrip,
+                  content: l10n.tripDetailDeleteConfirm(trip.title),
                 );
                 if (!ok || !context.mounted) return;
-                repo.deleteTrip(trip.id);
+                final bool saved = await repo.deleteTrip(trip.id);
+                if (!context.mounted) return;
+                if (!saved) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(l10n.tripsRecycleSaveFailed)),
+                  );
+                  return;
+                }
                 Navigator.of(context).pop();
               },
             ),
           ],
-          bottom: const TabBar(
+          bottom: TabBar(
             isScrollable: true,
             tabAlignment: TabAlignment.start,
             tabs: [
-              Tab(text: '行程单'),
-              Tab(text: '预订'),
-              Tab(text: '待办'),
-              Tab(text: '行李'),
-              Tab(text: '预算'),
-              Tab(text: '日记'),
-              Tab(text: '准备'),
-              Tab(text: '资料'),
-              Tab(text: '回忆'),
+              Tab(text: l10n.tripDetailTabItinerary),
+              Tab(text: l10n.tripDetailTabAttractions),
+              Tab(text: l10n.tripReservationsTabTitle),
+              Tab(text: l10n.tripDetailTabBookings),
+              Tab(text: l10n.tripDetailTabTodos),
+              Tab(text: l10n.tripDetailTabPacking),
+              Tab(text: l10n.tripDetailTabBudget),
+              Tab(text: l10n.tripDetailTabJournal),
+              Tab(text: l10n.tripDetailTabPreparation),
+              Tab(text: l10n.tripDetailTabDocuments),
+              Tab(text: l10n.tripDetailTabMemories),
             ],
           ),
         ),
@@ -205,6 +193,8 @@ class TripDetailPage extends StatelessWidget {
               child: TabBarView(
                 children: [
                   _ItineraryTab(tripId: tripId),
+                  TripAttractionsTab(tripId: tripId),
+                  TicketReservationsTab(tripId: tripId),
                   _BookingsTab(tripId: tripId),
                   _TodoTab(tripId: tripId),
                   _PackingTab(tripId: tripId),
@@ -224,6 +214,7 @@ class TripDetailPage extends StatelessWidget {
 }
 
 Future<void> showTripShareOptions(BuildContext context, Trip trip) async {
+  final AppLocalizations l10n = AppLocalizations.of(context);
   final String? choice = await showModalBottomSheet<String>(
     context: context,
     showDragHandle: true,
@@ -233,20 +224,20 @@ Future<void> showTripShareOptions(BuildContext context, Trip trip) async {
         children: [
           ListTile(
             leading: const Icon(Icons.short_text_outlined),
-            title: const Text('短摘要'),
-            subtitle: const Text('适合聊天窗口快速分享'),
+            title: Text(l10n.tripDetailShareShortTitle),
+            subtitle: Text(l10n.tripDetailShareShortSubtitle),
             onTap: () => Navigator.of(sheetContext).pop('short'),
           ),
           ListTile(
             leading: const Icon(Icons.subject_outlined),
-            title: const Text('完整文本'),
-            subtitle: const Text('包含每日安排、统计和回忆文字'),
+            title: Text(l10n.tripDetailShareFullTitle),
+            subtitle: Text(l10n.tripDetailShareFullSubtitle),
             onTap: () => Navigator.of(sheetContext).pop('full'),
           ),
           ListTile(
             leading: const Icon(Icons.data_object_outlined),
-            title: const Text('安全分享包'),
-            subtitle: const Text('JSON 格式，默认不包含证件和紧急联系人'),
+            title: Text(l10n.tripDetailShareBundleTitle),
+            subtitle: Text(l10n.tripDetailShareBundleSubtitle),
             onTap: () => Navigator.of(sheetContext).pop('bundle'),
           ),
         ],
@@ -255,9 +246,12 @@ Future<void> showTripShareOptions(BuildContext context, Trip trip) async {
   );
   if (choice == null || !context.mounted) return;
   final String content = switch (choice) {
-    'short' => TripShareService.shortText(trip),
-    'bundle' => TripShareService.encodeBundle(trip),
-    _ => TripShareService.fullText(trip),
+    'short' => TripShareService.shortText(trip, l10n),
+    'bundle' => TripShareService.encodeBundle(
+      trip,
+      places: AppScope.of(context).placesForTrip(trip),
+    ),
+    _ => TripShareService.fullText(trip, l10n),
   };
   bool shared = false;
   try {
@@ -272,7 +266,13 @@ Future<void> showTripShareOptions(BuildContext context, Trip trip) async {
   if (context.mounted) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(shared ? '已打开系统分享面板' : '内容已复制')));
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            shared ? l10n.tripDetailShareOpened : l10n.tripDetailContentCopied,
+          ),
+        ),
+      );
   }
 }
 
@@ -344,6 +344,7 @@ class _PreparationTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final AppRepository repo = AppScope.of(context);
     final Trip trip = repo.tripById(tripId)!;
     final ColorScheme colors = Theme.of(context).colorScheme;
@@ -358,13 +359,16 @@ class _PreparationTab extends StatelessWidget {
             Expanded(
               child: Text(
                 trip.milestones.isEmpty
-                    ? '出发准备清单'
-                    : '已完成 $done / ${trip.milestones.length} 项',
+                    ? l10n.tripDetailPreparationChecklist
+                    : l10n.tripDetailPreparationProgress(
+                        done,
+                        trip.milestones.length,
+                      ),
                 style: text.titleMedium?.copyWith(fontWeight: FontWeight.w700),
               ),
             ),
             IconButton(
-              tooltip: '添加准备事项',
+              tooltip: l10n.tripDetailAddPreparation,
               icon: const Icon(Icons.add_circle_outline),
               onPressed: () => _addDialog(context, trip),
             ),
@@ -378,12 +382,12 @@ class _PreparationTab extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('把证件、签证、保险和出发检查集中在这里。'),
+                  Text(l10n.tripDetailPreparationIntro),
                   const SizedBox(height: 12),
                   FilledButton.tonalIcon(
                     onPressed: () => repo.addDefaultMilestones(trip.id),
                     icon: const Icon(Icons.auto_awesome_outlined),
-                    label: const Text('生成基础清单'),
+                    label: Text(l10n.tripDetailGenerateDefaultChecklist),
                   ),
                 ],
               ),
@@ -434,9 +438,16 @@ class _PreparationTab extends StatelessWidget {
                     ),
                   ),
                   subtitle: Text(
-                    '${milestoneKindLabel(milestone.kind)} · 截止 ${milestone.dueDate.year}/${milestone.dueDate.month}/${milestone.dueDate.day}'
-                    '${overdue ? ' · 已逾期' : ''}'
-                    '${milestone.note == null ? '' : ' · ${milestone.note}'}',
+                    [
+                      l10n.tripDetailMilestoneDue(
+                        milestoneKindLabel(l10n, milestone.kind),
+                        MaterialLocalizations.of(
+                          context,
+                        ).formatMediumDate(milestone.dueDate),
+                      ),
+                      if (overdue) l10n.tripDetailOverdue,
+                      if (milestone.note != null) milestone.note!,
+                    ].join(' · '),
                     style: text.labelSmall?.copyWith(
                       color: overdue ? colors.error : colors.onSurfaceVariant,
                     ),
@@ -492,8 +503,9 @@ class _MilestoneDialogState extends State<_MilestoneDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     return AlertDialog(
-      title: const Text('添加准备事项'),
+      title: Text(l10n.tripDetailAddPreparation),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -501,20 +513,20 @@ class _MilestoneDialogState extends State<_MilestoneDialog> {
             TextField(
               controller: _titleController,
               autofocus: true,
-              decoration: const InputDecoration(
-                labelText: '事项名称',
-                hintText: '例如:确认护照有效期',
+              decoration: InputDecoration(
+                labelText: l10n.tripDetailTaskName,
+                hintText: l10n.tripDetailTaskNameHint,
               ),
             ),
             const SizedBox(height: 12),
             DropdownButtonFormField<MilestoneKind>(
               initialValue: _kind,
-              decoration: const InputDecoration(labelText: '事项类型'),
+              decoration: InputDecoration(labelText: l10n.tripDetailTaskType),
               items: MilestoneKind.values
                   .map(
                     (MilestoneKind kind) => DropdownMenuItem<MilestoneKind>(
                       value: kind,
-                      child: Text(milestoneKindLabel(kind)),
+                      child: Text(milestoneKindLabel(l10n, kind)),
                     ),
                   )
                   .toList(),
@@ -526,15 +538,17 @@ class _MilestoneDialogState extends State<_MilestoneDialog> {
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.event_outlined),
-              title: const Text('截止日期'),
+              title: Text(l10n.tripDetailDueDate),
               subtitle: Text(
-                '${_dueDate.year}/${_dueDate.month}/${_dueDate.day}',
+                MaterialLocalizations.of(context).formatMediumDate(_dueDate),
               ),
               onTap: _pickDate,
             ),
             TextField(
               controller: _noteController,
-              decoration: const InputDecoration(labelText: '备注(可选)'),
+              decoration: InputDecoration(
+                labelText: l10n.tripDetailOptionalNote,
+              ),
             ),
             if (_errorText != null)
               Padding(
@@ -555,13 +569,13 @@ class _MilestoneDialogState extends State<_MilestoneDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('取消'),
+          child: Text(l10n.commonCancel),
         ),
         FilledButton(
           onPressed: () {
             final String title = _titleController.text.trim();
             if (title.isEmpty) {
-              setState(() => _errorText = '请填写事项名称');
+              setState(() => _errorText = l10n.tripDetailTaskNameRequired);
               return;
             }
             Navigator.of(context).pop((
@@ -573,7 +587,7 @@ class _MilestoneDialogState extends State<_MilestoneDialog> {
                   : _noteController.text.trim(),
             ));
           },
-          child: const Text('保存'),
+          child: Text(l10n.commonSave),
         ),
       ],
     );
@@ -629,6 +643,7 @@ class _TravelInfoTabState extends State<_TravelInfoTab> {
 
   @override
   Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final AppRepository repo = AppScope.of(context);
     final Trip trip = repo.tripById(widget.tripId)!;
     final ColorScheme colors = Theme.of(context).colorScheme;
@@ -640,28 +655,28 @@ class _TravelInfoTabState extends State<_TravelInfoTab> {
           children: [
             Expanded(
               child: Text(
-                '证件与保险',
+                l10n.tripDetailDocumentsAndInsurance,
                 style: text.titleMedium?.copyWith(fontWeight: FontWeight.w700),
               ),
             ),
             IconButton(
-              tooltip: '添加资料',
+              tooltip: l10n.tripDetailAddDocument,
               icon: const Icon(Icons.add_circle_outline),
               onPressed: () => _addDocument(context),
             ),
           ],
         ),
         Text(
-          '资料只保存在本地，分享短文本不会包含这些内容。',
+          l10n.tripDetailSensitiveInfoPrivacy,
           style: text.bodySmall?.copyWith(color: colors.onSurfaceVariant),
         ),
         const SizedBox(height: 8),
         if (trip.documents.isEmpty)
-          const Card(
+          Card(
             child: ListTile(
               leading: Icon(Icons.lock_outline),
-              title: Text('还没有敏感资料'),
-              subtitle: Text('可记录护照、签证、保险单号和有效期。'),
+              title: Text(l10n.tripDetailNoSensitiveInfo),
+              subtitle: Text(l10n.tripDetailSensitiveInfoHint),
             ),
           )
         else
@@ -686,11 +701,23 @@ class _TravelInfoTabState extends State<_TravelInfoTab> {
                   leading: const Icon(Icons.lock_outline),
                   title: Text(document.label),
                   subtitle: Text(
-                    '${document.kind} · ${_revealed.contains(document.id) ? document.value : document.maskedValue}'
-                    '${document.expiry == null ? '' : ' · 有效期 ${document.expiry!.year}/${document.expiry!.month}/${document.expiry!.day}'}',
+                    [
+                      document.kind,
+                      _revealed.contains(document.id)
+                          ? document.value
+                          : document.maskedValue,
+                      if (document.expiry != null)
+                        l10n.tripDetailDocumentExpires(
+                          MaterialLocalizations.of(
+                            context,
+                          ).formatMediumDate(document.expiry!),
+                        ),
+                    ].join(' · '),
                   ),
                   trailing: IconButton(
-                    tooltip: _revealed.contains(document.id) ? '隐藏内容' : '显示内容',
+                    tooltip: _revealed.contains(document.id)
+                        ? l10n.tripDetailHideSensitiveInfo
+                        : l10n.tripDetailShowSensitiveInfo,
                     icon: Icon(
                       _revealed.contains(document.id)
                           ? Icons.visibility_off_outlined
@@ -711,23 +738,23 @@ class _TravelInfoTabState extends State<_TravelInfoTab> {
           children: [
             Expanded(
               child: Text(
-                '紧急联系人',
+                l10n.tripDetailEmergencyContacts,
                 style: text.titleMedium?.copyWith(fontWeight: FontWeight.w700),
               ),
             ),
             IconButton(
-              tooltip: '添加联系人',
+              tooltip: l10n.tripDetailAddContact,
               icon: const Icon(Icons.person_add_alt_1_outlined),
               onPressed: () => _addContact(context),
             ),
           ],
         ),
         if (trip.emergencyContacts.isEmpty)
-          const Card(
+          Card(
             child: ListTile(
               leading: Icon(Icons.contact_phone_outlined),
-              title: Text('还没有紧急联系人'),
-              subtitle: Text('建议添加家人、领队或保险救援电话。'),
+              title: Text(l10n.tripDetailNoEmergencyContacts),
+              subtitle: Text(l10n.tripDetailEmergencyContactsHint),
             ),
           )
         else
@@ -776,14 +803,21 @@ class _DocumentDialog extends StatefulWidget {
 }
 
 class _DocumentDialogState extends State<_DocumentDialog> {
-  final TextEditingController _kindController = TextEditingController(
-    text: '护照',
-  );
+  final TextEditingController _kindController = TextEditingController();
   final TextEditingController _labelController = TextEditingController();
   final TextEditingController _valueController = TextEditingController();
   final TextEditingController _noteController = TextEditingController();
   DateTime? _expiry;
   String? _errorText;
+  bool _defaultKindInitialized = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_defaultKindInitialized) return;
+    _kindController.text = AppLocalizations.of(context).tripDetailPassport;
+    _defaultKindInitialized = true;
+  }
 
   @override
   void dispose() {
@@ -806,44 +840,53 @@ class _DocumentDialogState extends State<_DocumentDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     return AlertDialog(
-      title: const Text('添加敏感资料'),
+      title: Text(l10n.tripDetailAddSensitiveInfo),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             TextField(
               controller: _kindController,
-              decoration: const InputDecoration(labelText: '类型'),
+              decoration: InputDecoration(
+                labelText: l10n.tripDetailDocumentType,
+              ),
             ),
             const SizedBox(height: 10),
             TextField(
               controller: _labelController,
-              decoration: const InputDecoration(
-                labelText: '名称',
-                hintText: '例如:我的护照',
+              decoration: InputDecoration(
+                labelText: l10n.tripDetailDocumentName,
+                hintText: l10n.tripDetailDocumentNameHint,
               ),
             ),
             const SizedBox(height: 10),
             TextField(
               controller: _valueController,
               obscureText: true,
-              decoration: const InputDecoration(labelText: '号码/保单号'),
+              decoration: InputDecoration(
+                labelText: l10n.tripDetailDocumentNumber,
+              ),
             ),
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.event_outlined),
-              title: const Text('有效期(可选)'),
+              title: Text(l10n.tripDetailOptionalExpiry),
               subtitle: Text(
                 _expiry == null
-                    ? '未设置'
-                    : '${_expiry!.year}/${_expiry!.month}/${_expiry!.day}',
+                    ? l10n.tripDetailNotSet
+                    : MaterialLocalizations.of(
+                        context,
+                      ).formatMediumDate(_expiry!),
               ),
               onTap: _pickExpiry,
             ),
             TextField(
               controller: _noteController,
-              decoration: const InputDecoration(labelText: '备注(可选)'),
+              decoration: InputDecoration(
+                labelText: l10n.tripDetailOptionalNote,
+              ),
             ),
             if (_errorText != null)
               Align(
@@ -864,14 +907,14 @@ class _DocumentDialogState extends State<_DocumentDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('取消'),
+          child: Text(l10n.commonCancel),
         ),
         FilledButton(
           onPressed: () {
             final String label = _labelController.text.trim();
             final String value = _valueController.text.trim();
             if (label.isEmpty || value.isEmpty) {
-              setState(() => _errorText = '请填写名称和号码');
+              setState(() => _errorText = l10n.tripDetailDocumentRequired);
               return;
             }
             Navigator.of(context).pop((
@@ -884,7 +927,7 @@ class _DocumentDialogState extends State<_DocumentDialog> {
                   : _noteController.text.trim(),
             ));
           },
-          child: const Text('保存'),
+          child: Text(l10n.commonSave),
         ),
       ],
     );
@@ -916,8 +959,9 @@ class _ContactDialogState extends State<_ContactDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     return AlertDialog(
-      title: const Text('添加紧急联系人'),
+      title: Text(l10n.tripDetailAddEmergencyContact),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -925,26 +969,32 @@ class _ContactDialogState extends State<_ContactDialog> {
             TextField(
               controller: _nameController,
               autofocus: true,
-              decoration: const InputDecoration(labelText: '姓名'),
+              decoration: InputDecoration(
+                labelText: l10n.tripDetailContactName,
+              ),
             ),
             const SizedBox(height: 10),
             TextField(
               controller: _relationshipController,
-              decoration: const InputDecoration(
-                labelText: '关系',
-                hintText: '例如:家人/领队',
+              decoration: InputDecoration(
+                labelText: l10n.tripDetailContactRelationship,
+                hintText: l10n.tripDetailContactRelationshipHint,
               ),
             ),
             const SizedBox(height: 10),
             TextField(
               controller: _phoneController,
               keyboardType: TextInputType.phone,
-              decoration: const InputDecoration(labelText: '电话'),
+              decoration: InputDecoration(
+                labelText: l10n.tripDetailContactPhone,
+              ),
             ),
             const SizedBox(height: 10),
             TextField(
               controller: _noteController,
-              decoration: const InputDecoration(labelText: '备注(可选)'),
+              decoration: InputDecoration(
+                labelText: l10n.tripDetailOptionalNote,
+              ),
             ),
             if (_errorText != null)
               Align(
@@ -965,20 +1015,20 @@ class _ContactDialogState extends State<_ContactDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('取消'),
+          child: Text(l10n.commonCancel),
         ),
         FilledButton(
           onPressed: () {
             final String name = _nameController.text.trim();
             final String phone = _phoneController.text.trim();
             if (name.isEmpty || phone.isEmpty) {
-              setState(() => _errorText = '请填写姓名和电话');
+              setState(() => _errorText = l10n.tripDetailContactRequired);
               return;
             }
             Navigator.of(context).pop((
               name,
               _relationshipController.text.trim().isEmpty
-                  ? '联系人'
+                  ? l10n.tripDetailContactDefault
                   : _relationshipController.text.trim(),
               phone,
               _noteController.text.trim().isEmpty
@@ -986,7 +1036,7 @@ class _ContactDialogState extends State<_ContactDialog> {
                   : _noteController.text.trim(),
             ));
           },
-          child: const Text('保存'),
+          child: Text(l10n.commonSave),
         ),
       ],
     );
@@ -995,10 +1045,17 @@ class _ContactDialogState extends State<_ContactDialog> {
 
 // ---------- 行程单 ----------
 
-class _ItineraryTab extends StatelessWidget {
+class _ItineraryTab extends StatefulWidget {
   const _ItineraryTab({required this.tripId});
 
   final String tripId;
+
+  @override
+  State<_ItineraryTab> createState() => _ItineraryTabState();
+}
+
+class _ItineraryTabState extends State<_ItineraryTab> {
+  bool _isEditing = false;
 
   Future<void> _editDayRoute(
     BuildContext context,
@@ -1012,27 +1069,68 @@ class _ItineraryTab extends StatelessWidget {
     );
   }
 
+  Future<void> _previewDayRoute(
+    BuildContext context,
+    Trip trip,
+    int dayIndex,
+  ) async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            DailyRoutePreviewPage(tripId: trip.id, dayIndex: dayIndex),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final AppRepository repo = AppScope.of(context);
-    final Trip trip = repo.tripById(tripId)!;
+    final Trip trip = repo.tripById(widget.tripId)!;
     final ColorScheme colors = Theme.of(context).colorScheme;
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
       children: [
+        Align(
+          alignment: Alignment.centerRight,
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: SegmentedButton<bool>(
+              showSelectedIcon: false,
+              segments: <ButtonSegment<bool>>[
+                ButtonSegment<bool>(
+                  value: false,
+                  icon: Icon(Icons.visibility_outlined),
+                  label: Text(l10n.tripDetailPreview),
+                ),
+                ButtonSegment<bool>(
+                  value: true,
+                  icon: Icon(Icons.edit_outlined),
+                  label: Text(l10n.tripDetailEdit),
+                ),
+              ],
+              selected: <bool>{_isEditing},
+              onSelectionChanged: (Set<bool> selection) =>
+                  setState(() => _isEditing = selection.first),
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
         _TripInsightsCard(trip: trip),
         for (int day = 0; day < trip.dayCount; day++)
           _DaySection(
             trip: trip,
             dayIndex: day,
             date: trip.startDate.add(Duration(days: day)),
+            isEditing: _isEditing,
             onAdd: () => _editDayRoute(context, trip, day),
+            onPreview: () => _previewDayRoute(context, trip, day),
           ),
         if (trip.activities.isEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Text(
-              '还没有安排,点每天的“添加”开始规划吧。',
+              l10n.tripDetailEmptyItinerary,
               style: Theme.of(
                 context,
               ).textTheme.bodyMedium?.copyWith(color: colors.onSurfaceVariant),
@@ -1050,6 +1148,7 @@ class _TripInsightsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final AppRepository repo = AppScope.of(context);
     final List<TripInsight> insights = TripIntelligenceService.analyze(trip);
     final ColorScheme colors = Theme.of(context).colorScheme;
@@ -1069,15 +1168,28 @@ class _TripInsightsCard extends StatelessWidget {
               children: [
                 Icon(Icons.auto_awesome_outlined, color: colors.primary),
                 const SizedBox(width: 8),
-                Text(
-                  '智能检查',
-                  style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                Expanded(
+                  flex: 3,
+                  child: Text(
+                    l10n.tripDetailSmartChecks,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: text.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                 ),
-                const Spacer(),
-                Text(
-                  '仅基于本地数据',
-                  style: text.labelSmall?.copyWith(
-                    color: colors.onSurfaceVariant,
+                const SizedBox(width: 8),
+                Flexible(
+                  flex: 2,
+                  child: Text(
+                    l10n.tripDetailLocalDataOnly,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.end,
+                    style: text.labelSmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
                   ),
                 ),
               ],
@@ -1098,9 +1210,15 @@ class _TripInsightsCard extends StatelessWidget {
                         ),
                         const SizedBox(width: 7),
                         Expanded(
-                          child: Text(
-                            '${insight.title} · ${insight.detail}',
-                            style: text.bodySmall,
+                          child: Builder(
+                            builder: (BuildContext context) {
+                              final (String title, String detail) =
+                                  localizeTripInsight(l10n, trip, insight);
+                              return Text(
+                                '$title · $detail',
+                                style: text.bodySmall,
+                              );
+                            },
                           ),
                         ),
                       ],
@@ -1117,14 +1235,14 @@ class _TripInsightsCard extends StatelessWidget {
                     FilledButton.tonalIcon(
                       onPressed: () => repo.addDefaultMilestones(trip.id),
                       icon: const Icon(Icons.checklist_outlined, size: 17),
-                      label: const Text('生成准备清单'),
+                      label: Text(l10n.tripDetailGeneratePreparationList),
                     ),
                   if (hasBusyDay)
                     FilledButton.tonalIcon(
                       onPressed: () =>
                           repo.applyPaceMode(trip.id, comfortable: true),
                       icon: const Icon(Icons.spa_outlined, size: 17),
-                      label: const Text('调整为舒适节奏'),
+                      label: Text(l10n.tripDetailAdjustPace),
                     ),
                 ],
               ),
@@ -1163,66 +1281,115 @@ class _DaySection extends StatelessWidget {
     required this.trip,
     required this.dayIndex,
     required this.date,
+    required this.isEditing,
     required this.onAdd,
+    required this.onPreview,
   });
 
   final Trip trip;
   final int dayIndex;
   final DateTime date;
+  final bool isEditing;
   final VoidCallback onAdd;
+  final VoidCallback onPreview;
 
   @override
   Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final AppRepository repo = AppScope.of(context);
     final ColorScheme colors = Theme.of(context).colorScheme;
     final TextTheme text = Theme.of(context).textTheme;
-    final List<Activity> items = trip.activitiesOf(dayIndex);
+    final List<Activity> items = TransportScheduleService.activitiesForDay(
+      trip,
+      dayIndex,
+      includeOwned: isEditing,
+    );
     final List<TripConflict> conflicts = TripPlannerService.conflictsForDay(
       trip,
       dayIndex,
     );
     return Card(
+      key: ValueKey<String>('day-section-$dayIndex'),
       margin: const EdgeInsets.only(bottom: 14),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(14, 12, 8, 8),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    '第${dayIndex + 1}天 · ${date.month}/${date.day}',
-                    style: text.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
+            LayoutBuilder(
+              builder: (BuildContext context, BoxConstraints constraints) {
+                final Widget heading = Text(
+                  l10n.tripDetailDayHeader(
+                    dayIndex + 1,
+                    MaterialLocalizations.of(context).formatMediumDate(date),
+                  ),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                );
+                final Widget actions = Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      key: ValueKey<String>('day-edit-$dayIndex'),
+                      tooltip: l10n.tripDetailEditDayRoute,
+                      icon: const Icon(Icons.edit_outlined),
+                      onPressed: onAdd,
                     ),
-                  ),
-                ),
-                IconButton(
-                  tooltip: '编辑当天路线',
-                  icon: const Icon(Icons.edit_outlined),
-                  onPressed: onAdd,
-                ),
-                if (trip.dayCount > 1)
-                  PopupMenuButton<int>(
-                    tooltip: '对调当天路线',
-                    icon: const Icon(Icons.swap_vert),
-                    onSelected: (int targetDay) =>
-                        repo.swapDayActivities(trip.id, dayIndex, targetDay),
-                    itemBuilder: (BuildContext context) => [
-                      for (
-                        int targetDay = 0;
-                        targetDay < trip.dayCount;
-                        targetDay++
-                      )
-                        PopupMenuItem<int>(
-                          value: targetDay,
-                          enabled: targetDay != dayIndex,
-                          child: Text('与第${targetDay + 1}天对调路线'),
+                    IconButton(
+                      key: ValueKey<String>('day-preview-$dayIndex'),
+                      tooltip: l10n.tripDetailPreviewDayRoute,
+                      icon: const Icon(Icons.map_outlined),
+                      onPressed: onPreview,
+                    ),
+                    if (isEditing && trip.dayCount > 1)
+                      PopupMenuButton<int>(
+                        tooltip: l10n.tripDetailSwapDayRoute,
+                        icon: const Icon(Icons.swap_vert),
+                        onSelected: (int targetDay) => repo.swapDayActivities(
+                          trip.id,
+                          dayIndex,
+                          targetDay,
                         ),
+                        itemBuilder: (BuildContext context) => [
+                          for (
+                            int targetDay = 0;
+                            targetDay < trip.dayCount;
+                            targetDay++
+                          )
+                            PopupMenuItem<int>(
+                              value: targetDay,
+                              enabled: targetDay != dayIndex,
+                              child: Text(
+                                l10n.tripDetailSwapRouteWithDay(targetDay + 1),
+                              ),
+                            ),
+                        ],
+                      ),
+                  ],
+                );
+                final double actionWidth = isEditing && trip.dayCount > 1
+                    ? 144
+                    : 96;
+                final bool stacked =
+                    constraints.maxWidth <
+                    actionWidth + MediaQuery.textScalerOf(context).scale(160);
+                if (stacked) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      heading,
+                      Align(alignment: Alignment.centerRight, child: actions),
                     ],
-                  ),
-              ],
+                  );
+                }
+                return Row(
+                  children: [
+                    Expanded(child: heading),
+                    actions,
+                  ],
+                );
+              },
             ),
             if (conflicts.isNotEmpty)
               Container(
@@ -1243,7 +1410,15 @@ class _DaySection extends StatelessWidget {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        conflicts.map((TripConflict c) => c.message).join('；'),
+                        conflicts
+                            .map(
+                              (TripConflict conflict) =>
+                                  l10n.tripDetailTimeOverlap(
+                                    conflict.first.title,
+                                    conflict.second.title,
+                                  ),
+                            )
+                            .join('\n'),
                         style: text.bodySmall?.copyWith(
                           color: colors.onErrorContainer,
                         ),
@@ -1256,7 +1431,7 @@ class _DaySection extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.fromLTRB(4, 2, 4, 8),
                 child: Text(
-                  '暂无安排',
+                  l10n.routeEmptyDay,
                   style: text.bodySmall?.copyWith(
                     color: colors.onSurfaceVariant,
                   ),
@@ -1268,11 +1443,19 @@ class _DaySection extends StatelessWidget {
                 physics: const NeverScrollableScrollPhysics(),
                 buildDefaultDragHandles: false,
                 itemCount: items.length,
-                onReorder: (int oldIndex, int newIndex) => repo
-                    .reorderActivities(trip.id, dayIndex, oldIndex, newIndex),
+                onReorder: (int oldIndex, int newIndex) {
+                  if (!isEditing) return;
+                  repo.reorderDailyActivities(
+                    trip.id,
+                    dayIndex,
+                    oldIndex,
+                    newIndex,
+                  );
+                },
                 itemBuilder: (BuildContext context, int index) {
                   final Activity a = items[index];
-                  final TripPlace? place = trip.placeFor(a);
+                  final bool linked = a.dayIndex != dayIndex;
+                  final TripPlace? place = repo.placeFor(a);
                   final ActivityType type = place?.type ?? a.type;
                   final String title = place?.name ?? a.title;
                   final String? description = place == null
@@ -1281,6 +1464,9 @@ class _DaySection extends StatelessWidget {
                   final String? locationTag = place == null
                       ? a.locationTag
                       : place.locationTag;
+                  final String? localizedLocationTag = locationTag == null
+                      ? null
+                      : app_labels.locationTagLabel(l10n, locationTag);
                   final String? address = place == null
                       ? a.address
                       : place.address;
@@ -1296,218 +1482,292 @@ class _DaySection extends StatelessWidget {
                     if (a.fromLocation?.isNotEmpty == true) a.fromLocation!,
                     if (a.toLocation?.isNotEmpty == true) a.toLocation!,
                   ].join(' → ');
-                  final String transportTimes = [
-                    if (a.departureTime?.isNotEmpty == true)
-                      '${a.departureTime} 出发',
-                    if (a.arrivalTime?.isNotEmpty == true)
-                      '${a.arrivalTime} 到达',
-                  ].join(' · ');
-                  return Dismissible(
-                    key: ValueKey<String>(a.id),
-                    direction: DismissDirection.endToStart,
-                    background: Container(
-                      alignment: Alignment.centerRight,
-                      padding: const EdgeInsets.only(right: 18),
-                      color: colors.errorContainer,
-                      child: Icon(
-                        Icons.delete_outline,
-                        color: colors.onErrorContainer,
-                      ),
-                    ),
-                    onDismissed: (_) => repo.removeActivity(trip.id, a.id),
-                    child: ListTile(
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-                      leading: SizedBox(
-                        width: 54,
-                        child: Row(
-                          children: [
+                  final String transportTiming =
+                      TransportScheduleService.formatForDay(
+                        trip,
+                        a,
+                        dayIndex,
+                        l10n: l10n,
+                      );
+                  final List<String> scheduleTimes = [
+                    if (a.time?.trim().isNotEmpty == true &&
+                        (type != ActivityType.transport ||
+                            transportTiming.isEmpty))
+                      a.time!,
+                    if (a.type == ActivityType.transport &&
+                        transportTiming.isNotEmpty)
+                      transportTiming,
+                    if (type == ActivityType.hotel) ...[
+                      if (a.checkInTime?.isNotEmpty == true)
+                        l10n.routeCheckInSummary(a.checkInTime!),
+                      if (a.checkOutTime?.isNotEmpty == true)
+                        l10n.routeCheckOutSummary(a.checkOutTime!),
+                    ],
+                  ];
+                  final Widget tile = ListTile(
+                    key: linked
+                        ? ValueKey<String>('linked-transport-$dayIndex-${a.id}')
+                        : null,
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                    leading: SizedBox(
+                      width: isEditing ? 54 : 30,
+                      child: Row(
+                        children: [
+                          if (isEditing) ...[
                             ReorderableDragStartListener(
+                              key: ValueKey<String>(
+                                'daily-drag-$dayIndex-${a.id}',
+                              ),
                               index: index,
                               child: const Icon(Icons.drag_handle, size: 18),
                             ),
                             const SizedBox(width: 5),
-                            Expanded(
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  CircleAvatar(
-                                    radius: 11,
-                                    backgroundColor: colors.primaryContainer,
+                          ],
+                          Expanded(
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                CircleAvatar(
+                                  radius: 11,
+                                  backgroundColor: colors.primaryContainer,
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
                                     child: Text(
                                       '${index + 1}',
                                       style: text.labelSmall,
                                     ),
                                   ),
-                                  if (index < items.length - 1)
-                                    Container(
+                                ),
+                                if (index < items.length - 1)
+                                  Flexible(
+                                    child: Container(
                                       width: 2,
-                                      height: 24,
+                                      height: isEditing ? 24 : 40,
                                       color: colors.outlineVariant,
                                     ),
-                                ],
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    trailing: isEditing
+                        ? linked
+                              ? IconButton(
+                                  key: ValueKey<String>(
+                                    'linked-transport-edit-$dayIndex-${a.id}',
+                                  ),
+                                  tooltip: l10n.tripDetailEditDayRoute,
+                                  icon: const Icon(Icons.edit_outlined),
+                                  onPressed: () => Navigator.of(context).push(
+                                    MaterialPageRoute<void>(
+                                      builder: (_) => DailyRouteEditPage(
+                                        tripId: trip.id,
+                                        dayIndex: a.dayIndex,
+                                      ),
+                                    ),
+                                  ),
+                                )
+                              : PopupMenuButton<int>(
+                                  tooltip: l10n.tripDetailMoveToAnotherDay,
+                                  icon: const Icon(Icons.more_vert),
+                                  onSelected: (int targetDay) => repo
+                                      .moveActivity(trip.id, a.id, targetDay),
+                                  itemBuilder: (BuildContext context) => [
+                                    for (
+                                      int targetDay = 0;
+                                      targetDay < trip.dayCount;
+                                      targetDay++
+                                    )
+                                      PopupMenuItem<int>(
+                                        value: targetDay,
+                                        enabled: targetDay != dayIndex,
+                                        child: Text(
+                                          l10n.tripDetailMoveActivityToDay(
+                                            targetDay + 1,
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                )
+                        : null,
+                    title: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (scheduleTimes.isNotEmpty)
+                          Padding(
+                            key: ValueKey<String>('activity-time-${a.id}'),
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Icon(
+                                  Icons.schedule,
+                                  size: 18,
+                                  color: colors.onSurfaceVariant,
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    scheduleTimes.join('\n'),
+                                    style: text.labelMedium?.copyWith(
+                                      color: colors.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        Row(
+                          children: [
+                            Tooltip(
+                              message: app_labels.activityTypeLabel(l10n, type),
+                              child: Icon(
+                                activityTypeIcon(type),
+                                size: 20,
+                                color: colors.primary,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                title,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: text.bodyMedium?.copyWith(
+                                  decoration: a.done
+                                      ? TextDecoration.lineThrough
+                                      : null,
+                                  color: a.done
+                                      ? colors.onSurfaceVariant
+                                      : colors.onSurface,
+                                ),
                               ),
                             ),
                           ],
                         ),
-                      ),
-                      trailing: PopupMenuButton<int>(
-                        tooltip: '移动到其他天',
-                        icon: const Icon(Icons.more_vert),
-                        onSelected: (int targetDay) =>
-                            repo.moveActivity(trip.id, a.id, targetDay),
-                        itemBuilder: (BuildContext context) => [
-                          for (
-                            int targetDay = 0;
-                            targetDay < trip.dayCount;
-                            targetDay++
-                          )
-                            PopupMenuItem<int>(
-                              value: targetDay,
-                              enabled: targetDay != dayIndex,
-                              child: Text('移动到第${targetDay + 1}天'),
-                            ),
-                        ],
-                      ),
-                      title: Row(
-                        children: [
-                          Tooltip(
-                            message: activityTypeLabel(type),
-                            child: Icon(
-                              activityTypeIcon(type),
-                              size: 20,
-                              color: colors.primary,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              title,
-                              style: text.bodyMedium?.copyWith(
-                                decoration: a.done
-                                    ? TextDecoration.lineThrough
-                                    : null,
-                                color: a.done
-                                    ? colors.onSurfaceVariant
-                                    : colors.onSurface,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      subtitle:
-                          (a.time != null ||
-                              a.note != null ||
-                              (type == ActivityType.location &&
-                                  locationTag != null) ||
-                              description != null ||
-                              (type == ActivityType.sightseeing &&
-                                  hasVisibleTicketInfo) ||
-                              a.transitMode != null ||
-                              a.transitNote != null ||
-                              transportRoute.isNotEmpty ||
-                              a.vehicleNumber != null ||
-                              transportTimes.isNotEmpty ||
-                              address != null ||
-                              a.checkInTime != null ||
-                              a.checkOutTime != null)
-                          ? Padding(
-                              padding: const EdgeInsets.only(top: 5),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  if (a.time != null || a.note != null)
-                                    Text(
-                                      [
-                                        if (a.time != null) a.time!,
-                                        if (a.note != null) a.note!,
-                                      ].join(' · '),
-                                      style: text.labelSmall,
-                                    ),
-                                  if (description != null)
-                                    Padding(
-                                      padding: const EdgeInsets.only(top: 4),
-                                      child: Text(
-                                        description,
-                                        style: text.bodySmall,
-                                      ),
-                                    ),
-                                  if (type == ActivityType.sightseeing &&
-                                      hasVisibleTicketInfo)
-                                    _TicketSummary(ticketInfo: ticketInfo),
-                                  if (type == ActivityType.location &&
-                                      locationTag != null)
-                                    _RouteDetail(
-                                      icon: Icons.local_offer_outlined,
-                                      text: locationTag,
-                                    ),
-                                  if ((type == ActivityType.location ||
-                                          type == ActivityType.sightseeing) &&
-                                      address?.trim().isNotEmpty == true)
-                                    _RouteDetail(
-                                      icon: Icons.location_on_outlined,
-                                      text: address!,
-                                    ),
-                                  if (a.type == ActivityType.transport &&
-                                      (transportRoute.isNotEmpty ||
-                                          a.vehicleNumber != null ||
-                                          transportTimes.isNotEmpty))
-                                    _RouteDetail(
-                                      icon: Icons.directions_transit,
-                                      text: [
-                                        if (transportRoute.isNotEmpty)
-                                          transportRoute,
-                                        if (a.vehicleNumber != null)
-                                          a.vehicleNumber!,
-                                        if (transportTimes.isNotEmpty)
-                                          transportTimes,
-                                      ].join(' · '),
-                                    ),
-                                  if (a.type == ActivityType.hotel &&
-                                      (address != null ||
-                                          a.checkInTime != null ||
-                                          a.checkOutTime != null))
-                                    _RouteDetail(
-                                      icon: Icons.hotel_outlined,
-                                      text: [
-                                        ?address,
-                                        if (a.checkInTime != null)
-                                          '入住 ${a.checkInTime}',
-                                        if (a.checkOutTime != null)
-                                          '退房 ${a.checkOutTime}',
-                                      ].join(' · '),
-                                    ),
-                                  if (a.transitMode != null ||
-                                      a.transitNote != null)
-                                    Padding(
-                                      padding: const EdgeInsets.only(top: 6),
-                                      child: Row(
-                                        children: [
-                                          Icon(
-                                            Icons.subdirectory_arrow_right,
-                                            size: 16,
-                                            color: colors.primary,
-                                          ),
-                                          const SizedBox(width: 4),
-                                          Expanded(
-                                            child: Text(
-                                              [
-                                                if (a.transitMode != null)
-                                                  a.transitMode!,
-                                                if (a.transitNote != null)
-                                                  a.transitNote!,
-                                              ].join(' · '),
-                                              style: text.labelSmall,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            )
-                          : null,
-                      onTap: () => repo.toggleActivity(trip.id, a.id),
+                      ],
                     ),
+                    subtitle:
+                        (a.note != null ||
+                            (type == ActivityType.location &&
+                                localizedLocationTag != null) ||
+                            description != null ||
+                            (type == ActivityType.sightseeing &&
+                                hasVisibleTicketInfo) ||
+                            a.transitMode != null ||
+                            a.transitNote != null ||
+                            transportRoute.isNotEmpty ||
+                            a.vehicleNumber != null ||
+                            address != null)
+                        ? Padding(
+                            padding: const EdgeInsets.only(top: 5),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                if (a.note != null)
+                                  Text(a.note!, style: text.labelSmall),
+                                if (description != null)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 4),
+                                    child: Text(
+                                      description,
+                                      style: text.bodySmall,
+                                    ),
+                                  ),
+                                if (type == ActivityType.sightseeing &&
+                                    hasVisibleTicketInfo)
+                                  _TicketSummary(ticketInfo: ticketInfo),
+                                if (type == ActivityType.location &&
+                                    localizedLocationTag != null)
+                                  _RouteDetail(
+                                    icon: Icons.local_offer_outlined,
+                                    text: localizedLocationTag,
+                                  ),
+                                if (TripPlace.supportsActivityType(type) &&
+                                    address?.trim().isNotEmpty == true)
+                                  _RouteDetail(
+                                    icon: Icons.location_on_outlined,
+                                    text: address!,
+                                  ),
+                                if (a.type == ActivityType.transport &&
+                                    (transportRoute.isNotEmpty ||
+                                        a.vehicleNumber != null))
+                                  _RouteDetail(
+                                    icon: Icons.directions_transit,
+                                    text: [
+                                      if (transportRoute.isNotEmpty)
+                                        transportRoute,
+                                      if (a.vehicleNumber != null)
+                                        a.vehicleNumber!,
+                                    ].join(' · '),
+                                  ),
+                                if (a.transitMode != null ||
+                                    a.transitNote != null)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 6),
+                                    child: Row(
+                                      children: [
+                                        Icon(
+                                          Icons.subdirectory_arrow_right,
+                                          size: 16,
+                                          color: colors.primary,
+                                        ),
+                                        const SizedBox(width: 4),
+                                        Expanded(
+                                          child: Text(
+                                            [
+                                              if (a.transitMode != null)
+                                                a.transitMode!,
+                                              if (a.transitNote != null)
+                                                a.transitNote!,
+                                            ].join(' · '),
+                                            style: text.labelSmall,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          )
+                        : null,
+                    onTap: isEditing
+                        ? () => repo.toggleActivity(trip.id, a.id)
+                        : () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => TripActivityDetailPage(
+                                tripId: trip.id,
+                                activityId: a.id,
+                              ),
+                            ),
+                          ),
+                  );
+                  final Widget spacedTile = Padding(
+                    padding: EdgeInsets.only(bottom: isEditing ? 0 : 20),
+                    child: tile,
+                  );
+                  if (isEditing && !linked) {
+                    return Dismissible(
+                      key: ValueKey<String>(a.id),
+                      direction: DismissDirection.endToStart,
+                      background: Container(
+                        alignment: Alignment.centerRight,
+                        padding: const EdgeInsets.only(right: 18),
+                        color: colors.errorContainer,
+                        child: Icon(
+                          Icons.delete_outline,
+                          color: colors.onErrorContainer,
+                        ),
+                      ),
+                      onDismissed: (_) => repo.removeActivity(trip.id, a.id),
+                      child: spacedTile,
+                    );
+                  }
+                  return KeyedSubtree(
+                    key: ValueKey<String>(a.id),
+                    child: spacedTile,
                   );
                 },
               ),
@@ -1545,23 +1805,29 @@ class _TicketSummary extends StatelessWidget {
 
   final TicketInfo ticketInfo;
 
-  static String _date(DateTime date) =>
-      '${date.year.toString().padLeft(4, '0')}-'
-      '${date.month.toString().padLeft(2, '0')}-'
-      '${date.day.toString().padLeft(2, '0')}';
-
   @override
   Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final String currency = ticketInfo.currency.trim();
     final String price = ticketInfo.price?.toStringAsFixed(2) ?? '';
     final String priceLabel = currency.isEmpty ? price : '$currency $price';
     final List<String> details = [
-      if (ticketInfo.price != null) '票价 $priceLabel',
+      if (ticketInfo.price != null) l10n.tripDetailTicketPrice(priceLabel),
       if (ticketInfo.validFrom != null || ticketInfo.validUntil != null)
-        '有效期 ${ticketInfo.validFrom == null ? '不限' : _date(ticketInfo.validFrom!)}'
-            ' 至 ${ticketInfo.validUntil == null ? '不限' : _date(ticketInfo.validUntil!)}',
+        l10n.tripDetailTicketValidity(
+          ticketInfo.validFrom == null
+              ? l10n.tripDetailUnlimited
+              : MaterialLocalizations.of(
+                  context,
+                ).formatMediumDate(ticketInfo.validFrom!),
+          ticketInfo.validUntil == null
+              ? l10n.tripDetailUnlimited
+              : MaterialLocalizations.of(
+                  context,
+                ).formatMediumDate(ticketInfo.validUntil!),
+        ),
       if (ticketInfo.photoPaths.isNotEmpty)
-        '${ticketInfo.photoPaths.length} 张门票照片',
+        l10n.routeTicketPhotoCount(ticketInfo.photoPaths.length),
     ];
     if (details.isEmpty) return const SizedBox.shrink();
 
@@ -1616,10 +1882,11 @@ class _ActivityDialogState extends State<_ActivityDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final ColorScheme colors = Theme.of(context).colorScheme;
     final TextTheme text = Theme.of(context).textTheme;
     return AlertDialog(
-      title: Text('第${widget.dayIndex + 1}天 · 新增安排'),
+      title: Text(l10n.tripDetailAddActivityTitle(widget.dayIndex + 1)),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -1631,7 +1898,7 @@ class _ActivityDialogState extends State<_ActivityDialog> {
               children: ActivityType.values
                   .map(
                     (ActivityType t) => ChoiceChip(
-                      label: Text(activityTypeLabel(t)),
+                      label: Text(app_labels.activityTypeLabel(l10n, t)),
                       avatar: Icon(activityTypeIcon(t), size: 15),
                       selected: _type == t,
                       onSelected: (bool _) => setState(() => _type = t),
@@ -1643,25 +1910,25 @@ class _ActivityDialogState extends State<_ActivityDialog> {
             TextField(
               controller: _titleController,
               autofocus: true,
-              decoration: const InputDecoration(
-                labelText: '内容',
-                hintText: '例如:清水寺 / 午餐 / 机场大巴',
+              decoration: InputDecoration(
+                labelText: l10n.tripDetailActivityContent,
+                hintText: l10n.tripDetailActivityContentHint,
               ),
             ),
             const SizedBox(height: 12),
             TextField(
               controller: _timeController,
-              decoration: const InputDecoration(
-                labelText: '时间(可选)',
-                hintText: '上午 / 14:00',
+              decoration: InputDecoration(
+                labelText: l10n.routeTimeOptional,
+                hintText: l10n.tripDetailActivityTimeHint,
               ),
             ),
             const SizedBox(height: 12),
             TextField(
               controller: _noteController,
-              decoration: const InputDecoration(
-                labelText: '备注(可选)',
-                hintText: '预约号 / 开门时间 / 想吃的东西',
+              decoration: InputDecoration(
+                labelText: l10n.routeOtherNoteOptional,
+                hintText: l10n.tripDetailActivityNoteHint,
               ),
             ),
             if (_errorText != null) ...[
@@ -1677,13 +1944,13 @@ class _ActivityDialogState extends State<_ActivityDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('取消'),
+          child: Text(l10n.commonCancel),
         ),
         FilledButton(
           onPressed: () {
             final String title = _titleController.text.trim();
             if (title.isEmpty) {
-              setState(() => _errorText = '请填写安排内容');
+              setState(() => _errorText = l10n.tripDetailActivityRequired);
               return;
             }
             Navigator.of(context).pop((
@@ -1698,7 +1965,7 @@ class _ActivityDialogState extends State<_ActivityDialog> {
                   : _noteController.text.trim(),
             ));
           },
-          child: const Text('保存'),
+          child: Text(l10n.commonSave),
         ),
       ],
     );
@@ -1745,6 +2012,7 @@ class _BookingsTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final AppRepository repo = AppScope.of(context);
     final Trip trip = repo.tripById(tripId)!;
     final ColorScheme colors = Theme.of(context).colorScheme;
@@ -1755,14 +2023,14 @@ class _BookingsTab extends StatelessWidget {
         FilledButton.tonalIcon(
           onPressed: () => _addDialog(context, trip),
           icon: const Icon(Icons.add),
-          label: const Text('添加预订'),
+          label: Text(l10n.tripDetailAddBooking),
         ),
         const SizedBox(height: 12),
         if (trip.bookings.isEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 24),
             child: Text(
-              '把机票、酒店、车票的确认号记在这里,出发前一目了然。',
+              l10n.tripDetailBookingEmpty,
               textAlign: TextAlign.center,
               style: text.bodyMedium?.copyWith(color: colors.onSurfaceVariant),
             ),
@@ -1796,12 +2064,25 @@ class _BookingsTab extends StatelessWidget {
                   title: Text(b.title),
                   subtitle: Text(
                     [
-                      bookingTypeLabel(b.type),
+                      bookingTypeLabel(l10n, b.type),
                       if (b.provider != null) b.provider!,
-                      if (b.confirmationNo != null) '确认号 ${b.confirmationNo!}',
-                      if (b.start != null)
-                        '${b.start!.year}/${b.start!.month}/${b.start!.day}'
-                            '${b.end != null && b.end != b.start ? ' - ${b.end!.month}/${b.end!.day}' : ''}',
+                      if (b.confirmationNo != null)
+                        l10n.tripDetailBookingConfirmationNo(b.confirmationNo!),
+                      if (b.start != null && b.end != null && b.end != b.start)
+                        l10n.tripDetailBookingDateRange(
+                          MaterialLocalizations.of(
+                            context,
+                          ).formatMediumDate(b.start!),
+                          MaterialLocalizations.of(
+                            context,
+                          ).formatMediumDate(b.end!),
+                        )
+                      else if (b.start != null)
+                        l10n.tripDetailBookingStartDate(
+                          MaterialLocalizations.of(
+                            context,
+                          ).formatMediumDate(b.start!),
+                        ),
                       if (b.note != null) b.note!,
                     ].join(' · '),
                     style: text.labelSmall,
@@ -1861,9 +2142,10 @@ class _BookingDialogState extends State<_BookingDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final TextTheme text = Theme.of(context).textTheme;
     return AlertDialog(
-      title: const Text('添加预订'),
+      title: Text(l10n.tripDetailAddBooking),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -1874,7 +2156,7 @@ class _BookingDialogState extends State<_BookingDialog> {
                   .map(
                     (BookingType t) => ButtonSegment(
                       value: t,
-                      label: Text(bookingTypeLabel(t)),
+                      label: Text(bookingTypeLabel(l10n, t)),
                     ),
                   )
                   .toList(),
@@ -1886,25 +2168,25 @@ class _BookingDialogState extends State<_BookingDialog> {
             TextField(
               controller: _titleController,
               autofocus: true,
-              decoration: const InputDecoration(
-                labelText: '标题',
-                hintText: '例如:MU5137 浦东-大阪',
+              decoration: InputDecoration(
+                labelText: l10n.tripDetailBookingTitle,
+                hintText: l10n.tripDetailBookingTitleHint,
               ),
             ),
             const SizedBox(height: 12),
             TextField(
               controller: _providerController,
-              decoration: const InputDecoration(
-                labelText: '航司/平台(可选)',
-                hintText: '例如:东航 / 携程',
+              decoration: InputDecoration(
+                labelText: l10n.tripDetailBookingProviderOptional,
+                hintText: l10n.tripDetailBookingProviderHint,
               ),
             ),
             const SizedBox(height: 12),
             TextField(
               controller: _confirmationController,
-              decoration: const InputDecoration(
-                labelText: '确认号(可选)',
-                hintText: 'PNR / 订单号',
+              decoration: InputDecoration(
+                labelText: l10n.tripDetailBookingConfirmationOptional,
+                hintText: l10n.tripDetailBookingConfirmationHint,
               ),
             ),
             const SizedBox(height: 12),
@@ -1915,8 +2197,10 @@ class _BookingDialogState extends State<_BookingDialog> {
                     onPressed: () => _pickDate(isStart: true),
                     child: Text(
                       _start == null
-                          ? '选择日期'
-                          : '${_start!.month}/${_start!.day}',
+                          ? l10n.tripDetailSelectDate
+                          : MaterialLocalizations.of(
+                              context,
+                            ).formatMediumDate(_start!),
                     ),
                   ),
                 ),
@@ -1925,7 +2209,11 @@ class _BookingDialogState extends State<_BookingDialog> {
                   child: OutlinedButton(
                     onPressed: () => _pickDate(isStart: false),
                     child: Text(
-                      _end == null ? '结束(可选)' : '${_end!.month}/${_end!.day}',
+                      _end == null
+                          ? l10n.tripDetailEndDateOptional
+                          : MaterialLocalizations.of(
+                              context,
+                            ).formatMediumDate(_end!),
                     ),
                   ),
                 ),
@@ -1934,9 +2222,9 @@ class _BookingDialogState extends State<_BookingDialog> {
             const SizedBox(height: 12),
             TextField(
               controller: _noteController,
-              decoration: const InputDecoration(
-                labelText: '备注(可选)',
-                hintText: '值机柜台 / 入住时间',
+              decoration: InputDecoration(
+                labelText: l10n.tripDetailNoteOptional,
+                hintText: l10n.tripDetailBookingNoteHint,
               ),
             ),
             if (_errorText != null) ...[
@@ -1954,13 +2242,13 @@ class _BookingDialogState extends State<_BookingDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('取消'),
+          child: Text(l10n.commonCancel),
         ),
         FilledButton(
           onPressed: () {
             final String title = _titleController.text.trim();
             if (title.isEmpty) {
-              setState(() => _errorText = '请填写标题');
+              setState(() => _errorText = l10n.tripDetailBookingTitleRequired);
               return;
             }
             Navigator.of(context).pop((
@@ -1973,7 +2261,7 @@ class _BookingDialogState extends State<_BookingDialog> {
               _noteController.text.trim(),
             ));
           },
-          child: const Text('保存'),
+          child: Text(l10n.commonSave),
         ),
       ],
     );
@@ -1989,6 +2277,7 @@ class _TodoTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final AppRepository repo = AppScope.of(context);
     final Trip trip = repo.tripById(tripId)!;
     final ColorScheme colors = Theme.of(context).colorScheme;
@@ -2000,20 +2289,20 @@ class _TodoTab extends StatelessWidget {
           onPressed: () async {
             final String? title = await inputDialog(
               context,
-              title: '新增待办',
-              hint: '例如:预订酒店',
+              title: l10n.tripDetailAddTodo,
+              hint: l10n.tripDetailTodoHint,
             );
             if (title != null) repo.addTodo(tripId, title);
           },
           icon: const Icon(Icons.add),
-          label: const Text('添加待办'),
+          label: Text(l10n.tripDetailAddTodo),
         ),
         const SizedBox(height: 12),
         if (trip.todos.isEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 24),
             child: Text(
-              '没有待办事项,出行前把机票、酒店、签证都记在这里。',
+              l10n.tripDetailTodoEmpty,
               textAlign: TextAlign.center,
               style: text.bodyMedium?.copyWith(color: colors.onSurfaceVariant),
             ),
@@ -2060,11 +2349,12 @@ class _PackingTab extends StatelessWidget {
   final String tripId;
 
   Future<void> _pickTemplate(BuildContext context) async {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final AppRepository repo = AppScope.of(context);
     final String? template = await showDialog<String>(
       context: context,
       builder: (BuildContext context) => SimpleDialog(
-        title: const Text('选择清单模板'),
+        title: Text(l10n.tripDetailChoosePackingTemplate),
         children: kPackingTemplates.keys
             .map(
               (String name) => SimpleDialogOption(
@@ -2072,7 +2362,7 @@ class _PackingTab extends StatelessWidget {
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 6),
                   child: Text(
-                    name,
+                    _packingTemplateLabel(l10n, name),
                     style: Theme.of(context).textTheme.titleSmall,
                   ),
                 ),
@@ -2086,6 +2376,7 @@ class _PackingTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final AppRepository repo = AppScope.of(context);
     final Trip trip = repo.tripById(tripId)!;
     final ColorScheme colors = Theme.of(context).colorScheme;
@@ -2094,83 +2385,168 @@ class _PackingTab extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
       children: [
-        Row(
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
           children: [
-            Expanded(
-              child: FilledButton.tonalIcon(
-                onPressed: () => _pickTemplate(context),
-                icon: const Icon(Icons.auto_fix_high_outlined),
-                label: const Text('按模板生成'),
-              ),
+            FilledButton.tonalIcon(
+              onPressed: () => _pickTemplate(context),
+              icon: const Icon(Icons.auto_fix_high_outlined),
+              label: Text(l10n.tripDetailGeneratePackingTemplate),
             ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: FilledButton.tonalIcon(
-                onPressed: () async {
-                  final String? name = await inputDialog(
-                    context,
-                    title: '添加行李',
-                    hint: '例如:泳衣',
-                  );
-                  if (name != null) repo.addPackingItem(tripId, name);
-                },
-                icon: const Icon(Icons.add),
-                label: const Text('手动添加'),
-              ),
+            FilledButton.icon(
+              onPressed: () async {
+                final String? name = await inputDialog(
+                  context,
+                  title: l10n.tripDetailAddPackingItem,
+                  hint: l10n.tripDetailPackingItemHint,
+                );
+                if (name != null) repo.addPackingItem(tripId, name);
+              },
+              icon: const Icon(Icons.add),
+              label: Text(l10n.tripDetailAddPackingItem),
             ),
           ],
         ),
-        const SizedBox(height: 12),
-        if (trip.packing.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(left: 4, bottom: 8),
-            child: Text(
-              '已备 $done / ${trip.packing.length} 件',
-              style: text.labelMedium?.copyWith(color: colors.onSurfaceVariant),
+        const SizedBox(height: 18),
+        if (trip.packing.isNotEmpty) ...[
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  l10n.tripDetailPackingProgress(done, trip.packing.length),
+                  style: text.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+                ),
+              ),
+              Text(
+                '${(done * 100 / trip.packing.length).round()}%',
+                style: text.labelMedium?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(3),
+            child: LinearProgressIndicator(
+              value: done / trip.packing.length,
+              minHeight: 6,
+              backgroundColor: colors.surfaceContainerHighest,
+              semanticsLabel: l10n.tripDetailPackingProgress(
+                done,
+                trip.packing.length,
+              ),
             ),
           ),
+          const SizedBox(height: 16),
+        ],
         if (trip.packing.isEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 24),
             child: Text(
-              '行李清单是空的,先按模板生成一份吧(通用/海岛/徒步/冬季…)',
+              l10n.tripDetailPackingEmpty,
               textAlign: TextAlign.center,
               style: text.bodyMedium?.copyWith(color: colors.onSurfaceVariant),
             ),
           )
         else
-          ...trip.packing.map(
-            (PackItem p) => Dismissible(
-              key: ValueKey<String>(p.id),
-              direction: DismissDirection.endToStart,
-              background: Container(
-                alignment: Alignment.centerRight,
-                padding: const EdgeInsets.only(right: 18),
-                color: colors.errorContainer,
-                child: Icon(
-                  Icons.delete_outline,
-                  color: colors.onErrorContainer,
-                ),
-              ),
-              onDismissed: (_) => repo.removePackingItem(tripId, p.id),
-              child: CheckboxListTile(
-                value: p.done,
-                onChanged: (_) => repo.togglePackingItem(tripId, p.id),
-                controlAffinity: ListTileControlAffinity.leading,
-                title: Text(
-                  p.name,
-                  style: text.bodyMedium?.copyWith(
-                    decoration: p.done ? TextDecoration.lineThrough : null,
-                    color: p.done ? colors.onSurfaceVariant : colors.onSurface,
-                  ),
-                ),
-              ),
-            ),
+          LayoutBuilder(
+            builder: (BuildContext context, BoxConstraints constraints) {
+              final bool twoColumns =
+                  constraints.maxWidth >=
+                  (MediaQuery.textScalerOf(context).scale(14) > 19 ? 400 : 270);
+              final double itemWidth = twoColumns
+                  ? (constraints.maxWidth - 8) / 2
+                  : constraints.maxWidth;
+              return Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final PackItem p in trip.packing)
+                    SizedBox(
+                      width: itemWidth,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: Dismissible(
+                          key: ValueKey<String>(p.id),
+                          direction: DismissDirection.endToStart,
+                          dismissThresholds: const <DismissDirection, double>{
+                            DismissDirection.endToStart: 0.55,
+                          },
+                          confirmDismiss: (_) => confirmDialog(
+                            context,
+                            title: l10n.tripDetailPackingDeleteTitle,
+                            content: l10n.tripDetailPackingDeleteConfirm(
+                              p.name,
+                            ),
+                          ),
+                          background: Container(
+                            alignment: Alignment.centerRight,
+                            padding: const EdgeInsets.only(right: 14),
+                            color: colors.errorContainer,
+                            child: Icon(
+                              Icons.delete_outline,
+                              color: colors.onErrorContainer,
+                            ),
+                          ),
+                          onDismissed: (_) =>
+                              repo.removePackingItem(tripId, p.id),
+                          child: Material(
+                            color: colors.surfaceContainerLow,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8),
+                              side: BorderSide(
+                                color: p.done
+                                    ? colors.primary.withValues(alpha: 0.4)
+                                    : colors.outlineVariant,
+                              ),
+                            ),
+                            child: CheckboxListTile(
+                              dense: true,
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
+                              value: p.done,
+                              onChanged: (_) =>
+                                  repo.togglePackingItem(tripId, p.id),
+                              controlAffinity: ListTileControlAffinity.leading,
+                              title: Text(
+                                p.name,
+                                softWrap: true,
+                                style: text.bodyMedium?.copyWith(
+                                  decoration: p.done
+                                      ? TextDecoration.lineThrough
+                                      : null,
+                                  color: p.done
+                                      ? colors.onSurfaceVariant
+                                      : colors.onSurface,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              );
+            },
           ),
       ],
     );
   }
 }
+
+String _packingTemplateLabel(AppLocalizations l10n, String name) =>
+    switch (name) {
+      '通用' => l10n.tripDetailPackingTemplateGeneral,
+      '海岛' => l10n.tripDetailPackingTemplateIsland,
+      '城市漫步' => l10n.tripDetailPackingTemplateCityWalk,
+      '徒步' => l10n.tripDetailPackingTemplateHiking,
+      '冬季' => l10n.tripDetailPackingTemplateWinter,
+      _ => name,
+    };
 
 // ---------- 预算 ----------
 
@@ -2213,6 +2589,7 @@ class _JournalTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final AppRepository repo = AppScope.of(context);
     final Trip trip = repo.tripById(tripId)!;
     final ColorScheme colors = Theme.of(context).colorScheme;
@@ -2227,14 +2604,14 @@ class _JournalTab extends StatelessWidget {
         FilledButton.tonalIcon(
           onPressed: () => _addDialog(context, trip),
           icon: const Icon(Icons.edit_note_outlined),
-          label: const Text('写一篇'),
+          label: Text(l10n.tripDetailWriteJournal),
         ),
         const SizedBox(height: 12),
         if (entries.isEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 24),
             child: Text(
-              '旅行中随手记两笔,回来就是一本回忆录。',
+              l10n.tripDetailJournalEmpty,
               textAlign: TextAlign.center,
               style: text.bodyMedium?.copyWith(color: colors.onSurfaceVariant),
             ),
@@ -2263,12 +2640,13 @@ class _JournalTab extends StatelessWidget {
                     children: [
                       Row(
                         children: [
-                          Text(moodLabel(j.mood), style: text.titleSmall),
+                          Text(moodLabel(l10n, j.mood), style: text.titleSmall),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              '第${j.dayIndex + 1}天'
-                              '${j.title != null ? ' · ${j.title!}' : ''}',
+                              j.title == null
+                                  ? l10n.memoriesDayOption(j.dayIndex + 1)
+                                  : '${l10n.memoriesDayOption(j.dayIndex + 1)} · ${j.title!}',
                               style: text.labelSmall?.copyWith(
                                 color: colors.onSurfaceVariant,
                               ),
@@ -2280,8 +2658,9 @@ class _JournalTab extends StatelessWidget {
                       Text(j.text, style: text.bodyMedium),
                       const SizedBox(height: 6),
                       Text(
-                        '${j.createdAt.month}/${j.createdAt.day} '
-                        '${j.createdAt.hour}:${j.createdAt.minute.toString().padLeft(2, '0')}',
+                        intl.DateFormat.yMd(
+                          l10n.localeName,
+                        ).add_Hm().format(j.createdAt),
                         style: text.labelSmall?.copyWith(
                           color: colors.onSurfaceVariant,
                         ),
@@ -2322,10 +2701,11 @@ class _JournalDialogState extends State<_JournalDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final ColorScheme colors = Theme.of(context).colorScheme;
     final TextTheme text = Theme.of(context).textTheme;
     return AlertDialog(
-      title: const Text('写一篇日记'),
+      title: Text(l10n.tripDetailWriteJournal),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -2339,7 +2719,7 @@ class _JournalDialogState extends State<_JournalDialog> {
                 children: [
                   for (int day = 0; day < widget.dayCount; day++)
                     ChoiceChip(
-                      label: Text('第${day + 1}天'),
+                      label: Text(l10n.memoriesDayOption(day + 1)),
                       selected: _dayIndex == day,
                       onSelected: (bool _) => setState(() => _dayIndex = day),
                     ),
@@ -2353,7 +2733,7 @@ class _JournalDialogState extends State<_JournalDialog> {
               children: Mood.values
                   .map(
                     (Mood m) => ChoiceChip(
-                      label: Text(moodLabel(m)),
+                      label: Text(moodLabel(l10n, m)),
                       selected: _mood == m,
                       onSelected: (bool _) => setState(() => _mood = m),
                     ),
@@ -2363,9 +2743,9 @@ class _JournalDialogState extends State<_JournalDialog> {
             const SizedBox(height: 12),
             TextField(
               controller: _titleController,
-              decoration: const InputDecoration(
-                labelText: '标题(可选)',
-                hintText: '例如:岚山的一碗抹茶',
+              decoration: InputDecoration(
+                labelText: l10n.tripDetailJournalTitleOptional,
+                hintText: l10n.tripDetailJournalTitleHint,
               ),
             ),
             const SizedBox(height: 12),
@@ -2373,9 +2753,9 @@ class _JournalDialogState extends State<_JournalDialog> {
               controller: _textController,
               maxLines: 4,
               autofocus: true,
-              decoration: const InputDecoration(
-                labelText: '正文',
-                hintText: '今天发生了什么值得记住的事?',
+              decoration: InputDecoration(
+                labelText: l10n.tripDetailJournalBody,
+                hintText: l10n.tripDetailJournalBodyHint,
               ),
             ),
             if (_errorText != null) ...[
@@ -2391,13 +2771,13 @@ class _JournalDialogState extends State<_JournalDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('取消'),
+          child: Text(l10n.commonCancel),
         ),
         FilledButton(
           onPressed: () {
             final String text = _textController.text.trim();
             if (text.isEmpty) {
-              setState(() => _errorText = '写点什么再保存吧');
+              setState(() => _errorText = l10n.tripDetailJournalBodyRequired);
               return;
             }
             Navigator.of(context).pop((
@@ -2409,7 +2789,7 @@ class _JournalDialogState extends State<_JournalDialog> {
               _mood,
             ));
           },
-          child: const Text('保存'),
+          child: Text(l10n.commonSave),
         ),
       ],
     );

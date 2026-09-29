@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart' as intl;
 
+import 'package:tripwise/l10n/app_localizations.dart';
 import '../models/models.dart';
 import '../services/agent_service.dart';
 import '../services/auth_service.dart';
@@ -7,6 +9,7 @@ import '../widgets/app_scope.dart';
 import '../widgets/common.dart';
 import 'destination_detail_page.dart';
 import 'login_page.dart';
+import 'recycle_bin_page.dart';
 import 'settings_page.dart';
 
 /// “我的”标签页:未登录先展示入口,登录后展示账号信息、统计和设置。
@@ -61,7 +64,9 @@ class _LoggedOutProfileView extends StatelessWidget {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (BuildContext loginContext) => Scaffold(
-          appBar: AppBar(title: Text('登录')),
+          appBar: AppBar(
+            title: Text(AppLocalizations.of(loginContext).loginAction),
+          ),
           body: LoginView(
             onAuthenticated: () => Navigator.of(loginContext).pop(),
           ),
@@ -79,10 +84,11 @@ class _LoggedOutProfileView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ColorScheme colors = Theme.of(context).colorScheme;
+    final AppLocalizations l10n = AppLocalizations.of(context);
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
       children: [
-        Text('我的', style: Theme.of(context).textTheme.headlineSmall),
+        Text(l10n.profileTab, style: Theme.of(context).textTheme.headlineSmall),
         const SizedBox(height: 16),
         Card(
           color: colors.primaryContainer,
@@ -93,8 +99,8 @@ class _LoggedOutProfileView extends StatelessWidget {
               foregroundColor: colors.onPrimary,
               child: const Icon(Icons.person_outline),
             ),
-            title: const Text('登录后管理你的旅程'),
-            subtitle: const Text('优先使用华为账号一键登录'),
+            title: Text(l10n.profileLoginManaged),
+            subtitle: Text(l10n.profileLoginSubtitle),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => _openLogin(context),
           ),
@@ -104,9 +110,20 @@ class _LoggedOutProfileView extends StatelessWidget {
           child: Column(
             children: [
               ListTile(
+                leading: const Icon(Icons.restore_from_trash_outlined),
+                title: Text(l10n.recycleBin),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const RecycleBinPage(),
+                  ),
+                ),
+              ),
+              const Divider(height: 1, indent: 16, endIndent: 16),
+              ListTile(
                 leading: const Icon(Icons.settings_outlined),
-                title: const Text('设置'),
-                subtitle: const Text('关于、反馈、数据导入导出'),
+                title: Text(l10n.settingsPageTitle),
+                subtitle: Text(l10n.profileSettingsSubtitle),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => _openSettings(context),
               ),
@@ -131,18 +148,19 @@ class _ProfileView extends StatelessWidget {
 
   Future<void> _confirmClear(BuildContext context) async {
     final AppRepository repo = AppScope.of(context);
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final bool ok = await confirmDialog(
       context,
-      title: '清空数据',
-      content: '将删除所有行程与收藏记录,且不可恢复。确定继续吗?',
-      confirmLabel: '清空',
+      title: l10n.profileClearDataTitle,
+      content: l10n.profileClearDataContent,
+      confirmLabel: l10n.profileClearDataAction,
     );
     if (ok) {
       await repo.clearAll();
       if (context.mounted) {
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
-          ..showSnackBar(const SnackBar(content: Text('已清空行程与收藏')));
+          ..showSnackBar(SnackBar(content: Text(l10n.profileDataCleared)));
       }
     }
   }
@@ -153,6 +171,10 @@ class _ProfileView extends StatelessWidget {
     final Account user = auth.current!;
     final ColorScheme colors = Theme.of(context).colorScheme;
     final TextTheme text = Theme.of(context).textTheme;
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final intl.NumberFormat numberFormat = intl.NumberFormat.decimalPattern(
+      l10n.localeName,
+    );
     final List<Destination> favorites = repo.favoriteDestinations;
 
     return ListView(
@@ -206,10 +228,22 @@ class _ProfileView extends StatelessWidget {
           childAspectRatio: 2.4,
           padding: EdgeInsets.zero,
           children: [
-            StatCard(value: '${repo.trips.length}', label: '行程'),
-            StatCard(value: '${repo.visitedDestinationCount}', label: '去过的目的地'),
-            StatCard(value: '${repo.openTodoCount}', label: '待办事项'),
-            StatCard(value: '${favorites.length}', label: '收藏目的地'),
+            StatCard(
+              value: numberFormat.format(repo.trips.length),
+              label: l10n.tripsTab,
+            ),
+            StatCard(
+              value: numberFormat.format(repo.visitedDestinationCount),
+              label: l10n.profileStatVisitedDestinations,
+            ),
+            StatCard(
+              value: numberFormat.format(repo.openTodoCount),
+              label: l10n.profileStatOpenTodos,
+            ),
+            StatCard(
+              value: numberFormat.format(favorites.length),
+              label: l10n.profileStatFavoriteDestinations,
+            ),
           ],
         ),
         const SizedBox(height: 10),
@@ -221,7 +255,7 @@ class _ProfileView extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '足迹与回顾',
+                  l10n.profileFootprints,
                   style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 8),
@@ -230,8 +264,8 @@ class _ProfileView extends StatelessWidget {
                     Expanded(
                       child: Text(
                         repo.traveledDays > 0
-                            ? '已走过 ${repo.traveledDays} 天旅程'
-                            : '完成的行程会记入旅程天数',
+                            ? l10n.profileDaysVisited(repo.traveledDays)
+                            : l10n.profileDaysFromCompletedTrips,
                         style: text.bodyMedium,
                       ),
                     ),
@@ -239,13 +273,30 @@ class _ProfileView extends StatelessWidget {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  '今年完成 ${repo.tripsThisYear} 段旅程'
-                  '${repo.topDestination != null ? ' · 最爱 ${repo.topDestination}' : ''}'
-                  '${repo.totalSpentAll > 0 ? ' · 累计花费 ¥${repo.totalSpentAll % 1 == 0 ? repo.totalSpentAll.toStringAsFixed(0) : repo.totalSpentAll.toStringAsFixed(2)}' : ''}',
+                  l10n.profileTripsThisYear(repo.tripsThisYear),
                   style: text.bodySmall?.copyWith(
                     color: colors.onSurfaceVariant,
                   ),
                 ),
+                if (repo.topDestination != null)
+                  Text(
+                    l10n.profileFavoriteDestination(repo.topDestination!),
+                    style: text.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                if (repo.totalSpentAll > 0)
+                  Text(
+                    l10n.profileTotalSpent(
+                      intl.NumberFormat.currency(
+                        locale: l10n.localeName,
+                        name: 'CNY',
+                      ).format(repo.totalSpentAll),
+                    ),
+                    style: text.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
               ],
             ),
           ),
@@ -253,7 +304,7 @@ class _ProfileView extends StatelessWidget {
         if (favorites.isNotEmpty) ...[
           const SizedBox(height: 20),
           Text(
-            '我的收藏',
+            l10n.profileFavorites,
             style: text.titleMedium?.copyWith(fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 8),
@@ -282,7 +333,7 @@ class _ProfileView extends StatelessWidget {
         ],
         const SizedBox(height: 20),
         Text(
-          '设置',
+          l10n.settingsPageTitle,
           style: text.titleMedium?.copyWith(fontWeight: FontWeight.w700),
         ),
         const SizedBox(height: 8),
@@ -290,9 +341,20 @@ class _ProfileView extends StatelessWidget {
           child: Column(
             children: [
               ListTile(
+                leading: const Icon(Icons.restore_from_trash_outlined),
+                title: Text(l10n.recycleBin),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const RecycleBinPage(),
+                  ),
+                ),
+              ),
+              const Divider(height: 1, indent: 16, endIndent: 16),
+              ListTile(
                 leading: const Icon(Icons.settings_outlined),
-                title: const Text('设置与数据管理'),
-                subtitle: const Text('关于、反馈、导出与导入'),
+                title: Text(l10n.profileSettingsAndData),
+                subtitle: Text(l10n.profileSettingsSubtitle),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute<void>(builder: (_) => const SettingsPage()),
@@ -308,13 +370,13 @@ class _ProfileView extends StatelessWidget {
                       ? colors.primary
                       : colors.onSurfaceVariant,
                 ),
-                title: const Text('账号通道'),
+                title: Text(l10n.profileAccountChannel),
                 subtitle: Text(
                   auth.backend == AuthBackend.remote
-                      ? '行程有谱云(联动 azurekiln-oauth2 网关)'
+                      ? l10n.profileAccountCloud
                       : auth.backend == AuthBackend.local
-                      ? '本机账号(未连接云端)'
-                      : '登录时自动选择云端/本机',
+                      ? l10n.profileAccountLocal
+                      : l10n.profileAccountAuto,
                 ),
               ),
               const Divider(height: 1, indent: 16, endIndent: 16),
@@ -329,16 +391,16 @@ class _ProfileView extends StatelessWidget {
                       ? colors.primary
                       : colors.onSurfaceVariant,
                 ),
-                title: const Text('小艺智能体接入'),
+                title: Text(l10n.profileXiaoyiIntegration),
                 subtitle: Text(
                   nativeAvailable == null
-                      ? '检测中…'
+                      ? l10n.profileChecking
                       : nativeAvailable!
-                      ? '可用,可在智能体页一键拉起'
-                      : '未配置 agentId 或设备不支持',
+                      ? l10n.profileAgentAvailable
+                      : l10n.profileAgentUnsupported,
                 ),
                 trailing: IconButton(
-                  tooltip: '重新检测',
+                  tooltip: l10n.profileRecheck,
                   icon: const Icon(Icons.refresh),
                   onPressed: onRecheckAgent,
                 ),
@@ -346,15 +408,17 @@ class _ProfileView extends StatelessWidget {
               const Divider(height: 1, indent: 16, endIndent: 16),
               ListTile(
                 leading: const Icon(Icons.storage_outlined),
-                title: const Text('数据存储'),
+                title: Text(l10n.profileDataStorage),
                 subtitle: Text(
-                  repo.persisted ? '本地沙箱文件,跨启动保留' : '内存模式(ohos 真机上自动持久化)',
+                  repo.persisted
+                      ? l10n.profileStoragePersisted
+                      : l10n.profileStorageMemory,
                 ),
               ),
               const Divider(height: 1, indent: 16, endIndent: 16),
               ListTile(
                 leading: const Icon(Icons.delete_sweep_outlined),
-                title: const Text('清空行程与收藏'),
+                title: Text(l10n.profileClearTripsAndFavorites),
                 onTap: () => _confirmClear(context),
               ),
             ],
@@ -369,14 +433,14 @@ class _ProfileView extends StatelessWidget {
           onPressed: () async {
             final bool ok = await confirmDialog(
               context,
-              title: '退出登录',
-              content: '退出后需要重新登录才能查看个人页,行程数据仍保留在本机。',
-              confirmLabel: '退出',
+              title: l10n.profileLogoutConfirmTitle,
+              content: l10n.profileLogoutConfirmContent,
+              confirmLabel: l10n.profileLogoutAction,
             );
             if (ok) await auth.logout();
           },
           icon: const Icon(Icons.logout),
-          label: const Text('退出登录'),
+          label: Text(l10n.profileLogoutAction),
         ),
       ],
     );

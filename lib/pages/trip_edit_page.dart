@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../l10n/app_localizations.dart';
 import '../models/models.dart';
 import '../widgets/app_scope.dart';
 import 'trip_detail_page.dart';
@@ -105,14 +106,15 @@ class _TripEditPageState extends State<TripEditPage> {
   }
 
   void _save() {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final String title = _titleController.text.trim();
     final String destination = _destinationController.text.trim();
     if (title.isEmpty || destination.isEmpty) {
-      setState(() => _errorText = '请填写行程名称和目的地');
+      setState(() => _errorText = l10n.tripNameDestinationRequired);
       return;
     }
     if (_endDate.isBefore(_startDate)) {
-      setState(() => _errorText = '返回日期不能早于出发日期');
+      setState(() => _errorText = l10n.returnDateBeforeDeparture);
       return;
     }
     final String budgetText = _budgetController.text.trim();
@@ -120,7 +122,7 @@ class _TripEditPageState extends State<TripEditPage> {
     if (budgetText.isNotEmpty) {
       budget = double.tryParse(budgetText);
       if (budget == null || budget <= 0) {
-        setState(() => _errorText = '预算需为大于 0 的数字');
+        setState(() => _errorText = l10n.budgetMustBePositive);
         return;
       }
     }
@@ -185,6 +187,7 @@ class _TripEditPageState extends State<TripEditPage> {
 
   @override
   Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final ColorScheme colors = Theme.of(context).colorScheme;
     final TextTheme text = Theme.of(context).textTheme;
     final bool isEditing = widget.tripId != null;
@@ -193,15 +196,17 @@ class _TripEditPageState extends State<TripEditPage> {
         .toList();
 
     return Scaffold(
-      appBar: AppBar(title: Text(isEditing ? '编辑行程' : '新建行程')),
+      appBar: AppBar(
+        title: Text(isEditing ? l10n.tripEditTitle : l10n.tripCreateTitle),
+      ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
         children: [
           TextField(
             controller: _titleController,
-            decoration: const InputDecoration(
-              labelText: '行程名称',
-              hintText: '例如:大理环海慢游',
+            decoration: InputDecoration(
+              labelText: l10n.tripNameLabel,
+              hintText: l10n.tripNameHint,
             ),
           ),
           const SizedBox(height: 14),
@@ -223,9 +228,9 @@ class _TripEditPageState extends State<TripEditPage> {
                   return TextField(
                     controller: controller,
                     focusNode: focusNode,
-                    decoration: const InputDecoration(
-                      labelText: '目的地',
-                      hintText: '输入或从目的地库选择',
+                    decoration: InputDecoration(
+                      labelText: l10n.destinationLabel,
+                      hintText: l10n.destinationHint,
                       prefixIcon: Icon(Icons.place_outlined),
                     ),
                     onSubmitted: (String _) => onFieldSubmitted(),
@@ -270,7 +275,7 @@ class _TripEditPageState extends State<TripEditPage> {
             children: [
               Expanded(
                 child: _DateField(
-                  label: '出发日期',
+                  label: l10n.departureDateLabel,
                   value: _startDate,
                   onTap: _pickStartDate,
                 ),
@@ -278,7 +283,7 @@ class _TripEditPageState extends State<TripEditPage> {
               const SizedBox(width: 12),
               Expanded(
                 child: _DateField(
-                  label: '返回日期',
+                  label: l10n.returnDateLabel,
                   value: _endDate,
                   onTap: _pickEndDate,
                 ),
@@ -287,32 +292,32 @@ class _TripEditPageState extends State<TripEditPage> {
           ),
           const SizedBox(height: 6),
           Text(
-            '共 ${_endDate.difference(_startDate).inDays + 1} 天',
+            l10n.tripDuration(_endDate.difference(_startDate).inDays + 1),
             style: text.labelMedium?.copyWith(color: colors.onSurfaceVariant),
           ),
           const SizedBox(height: 14),
           TextField(
             controller: _noteController,
             maxLines: 3,
-            decoration: const InputDecoration(
-              labelText: '备注(可选)',
-              hintText: '预算、同行人、注意事项…',
+            decoration: InputDecoration(
+              labelText: l10n.optionalNoteLabel,
+              hintText: l10n.tripNoteHint,
             ),
           ),
           const SizedBox(height: 14),
           TextField(
             controller: _budgetController,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: const InputDecoration(
-              labelText: '预算(可选)',
+            decoration: InputDecoration(
+              labelText: l10n.optionalBudgetLabel,
               prefixText: '¥ ',
-              hintText: '用于在详情页对照花费',
+              hintText: l10n.tripBudgetHint,
             ),
           ),
           const SizedBox(height: 14),
           InputDecorator(
-            decoration: const InputDecoration(
-              labelText: '同行人(可选)',
+            decoration: InputDecoration(
+              labelText: l10n.tripMembersLabel,
               prefixIcon: Icon(Icons.group_outlined),
             ),
             child: Column(
@@ -340,9 +345,9 @@ class _TripEditPageState extends State<TripEditPage> {
                   textInputAction: TextInputAction.done,
                   onSubmitted: (_) => _addMember(),
                   decoration: InputDecoration(
-                    hintText: '输入姓名后添加',
+                    hintText: l10n.memberNameHint,
                     suffixIcon: IconButton(
-                      tooltip: '添加同行人',
+                      tooltip: l10n.addMemberTooltip,
                       icon: const Icon(Icons.add),
                       onPressed: _addMember,
                     ),
@@ -362,7 +367,7 @@ class _TripEditPageState extends State<TripEditPage> {
           FilledButton.icon(
             onPressed: _save,
             icon: const Icon(Icons.check),
-            label: Text(isEditing ? '保存修改' : '创建行程'),
+            label: Text(isEditing ? l10n.saveChanges : l10n.createTrip),
           ),
         ],
       ),

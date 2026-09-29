@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:tripwise/l10n/app_localizations.dart';
 
 import '../models/models.dart';
 import '../widgets/app_scope.dart';
@@ -13,15 +14,16 @@ class DestinationDetailPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final AppRepository repo = AppScope.of(context);
     final Destination? dest = repo.destinationById(destinationId);
     if (dest == null) {
       return Scaffold(
         appBar: AppBar(),
-        body: const EmptyState(
+        body: EmptyState(
           icon: Icons.explore_off_outlined,
-          title: '目的地不存在',
-          message: '内容可能已更新,返回发现页重新进入。',
+          title: l10n.destinationMissingTitle,
+          message: l10n.destinationMissingMessage,
         ),
       );
     }
@@ -34,7 +36,9 @@ class DestinationDetailPage extends StatelessWidget {
         title: Text(dest.name),
         actions: [
           IconButton(
-            tooltip: repo.isFavorite(dest.id) ? '取消收藏' : '收藏',
+            tooltip: repo.isFavorite(dest.id)
+                ? l10n.destinationUnfavorite
+                : l10n.destinationFavorite,
             onPressed: () => repo.toggleFavorite(dest.id),
             icon: Icon(
               repo.isFavorite(dest.id)
@@ -62,17 +66,17 @@ class DestinationDetailPage extends StatelessWidget {
           const SizedBox(height: 20),
           _InfoRow(
             icon: Icons.calendar_today_outlined,
-            label: '最佳季节',
+            label: l10n.destinationBestSeason,
             value: dest.bestSeason,
           ),
           _InfoRow(
             icon: Icons.schedule_outlined,
-            label: '建议天数',
-            value: '${dest.suggestedDays} 天',
+            label: l10n.destinationSuggestedDuration,
+            value: l10n.destinationSuggestedDays(dest.suggestedDays),
           ),
           const SizedBox(height: 20),
           Text(
-            '必去亮点',
+            l10n.destinationHighlights,
             style: text.titleMedium?.copyWith(fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 8),
@@ -90,7 +94,7 @@ class DestinationDetailPage extends StatelessWidget {
           const SizedBox(height: 20),
           if (dest.food.isNotEmpty) ...[
             Text(
-              '必吃美食',
+              l10n.destinationMustEat,
               style: text.titleMedium?.copyWith(fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 8),
@@ -103,7 +107,7 @@ class DestinationDetailPage extends StatelessWidget {
           ],
           if (dest.tips.isNotEmpty) ...[
             Text(
-              '实用贴士',
+              l10n.destinationPracticalTips,
               style: text.titleMedium?.copyWith(fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 8),
@@ -126,7 +130,7 @@ class DestinationDetailPage extends StatelessWidget {
             const SizedBox(height: 20),
           ],
           Text(
-            '参考行程',
+            l10n.destinationReferencePlan,
             style: text.titleMedium?.copyWith(fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 8),
@@ -137,7 +141,7 @@ class DestinationDetailPage extends StatelessWidget {
                 leading: CircleAvatar(
                   backgroundColor: colors.primaryContainer,
                   child: Text(
-                    '${day + 1}',
+                    l10n.destinationDayNumber(day + 1),
                     style: text.titleSmall?.copyWith(
                       color: colors.onPrimaryContainer,
                       fontWeight: FontWeight.w700,
@@ -161,7 +165,7 @@ class DestinationDetailPage extends StatelessWidget {
               );
             },
             icon: const Icon(Icons.auto_awesome),
-            label: const Text('按参考行程生成我的行程'),
+            label: Text(l10n.destinationCreateFromPlan),
           ),
         ],
       ),

@@ -2,15 +2,19 @@
   "string": [
     {
       "name": "module_desc",
-      "value": "module description"
+      "value": "Tripwise travel planner"
     },
     {
       "name": "EntryAbility_desc",
-      "value": "description"
+      "value": "Travel itinerary planner"
     },
     {
       "name": "EntryAbility_label",
-      "value": "行程有谱"
+      "value": "Tripwise"
+    },
+    {
+      "name": "location_permission_reason",
+      "value": "Show attractions near your location on Discover"
     }
   ]
 }

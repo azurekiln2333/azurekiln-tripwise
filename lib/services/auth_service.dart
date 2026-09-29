@@ -9,6 +9,23 @@ import 'storage_bridge.dart';
 /// 登录注册后端模式。
 enum AuthBackend { unknown, remote, local }
 
+/// Stable authentication outcomes; UI layers own localized wording.
+enum AuthErrorCode {
+  accountRequired,
+  accountInvalid,
+  nicknameRequired,
+  nicknameTooLong,
+  passwordTooShort,
+  registrationFailed,
+  registrationSucceededAutoLoginFailed,
+  accountAlreadyRegistered,
+  invalidCredentials,
+  huaweiAuthorizationIncomplete,
+  cloudUnavailable,
+  huaweiLoginFailed,
+  missingAccessToken,
+}
+
 /// 本地登录账号。云端模式下来自行程有谱服务(azurekiln-tripwise-server,
 /// 背后联动 azurekiln-oauth2 网关);本地模式为纯本机账号。
 class Account {
@@ -76,14 +93,14 @@ class AuthService extends ChangeNotifier {
   AuthBackend get backend => _backend;
   String? get accessToken => _accessToken;
 
-  /// 注册。成功返回 null,失败返回错误文案。
+  /// 注册。成功返回 null,失败返回稳定错误码。
   /// 云端可达时走行程有谱服务,不可达时回落本机账号。
-  Future<String?> register({
+  Future<AuthErrorCode?> register({
     required String account,
     required String nickname,
     required String password,
   }) async {
-    final String? invalid =
+    final AuthErrorCode? invalid =
         validateAccount(account) ??
         validateNickname(nickname) ??
         validatePassword(password);
@@ -96,15 +113,15 @@ class AuthService extends ChangeNotifier {
         {'account': key, 'nickname': nickname.trim(), 'password': password},
       );
       if (res != null) {
-        if (!res.ok) return res.errorDescription ?? '注册失败,请稍后再试';
-        final String? loginError = await _remoteLogin(key, password);
+        if (!res.ok) return AuthErrorCode.registrationFailed;
+        final AuthErrorCode? loginError = await _remoteLogin(key, password);
         if (loginError == null) return null;
         // 极少见:注册成功但登录失败(网关令牌端点异常),提示但注册已生效。
-        return '注册成功,但自动登录失败:$loginError';
+        return AuthErrorCode.registrationSucceededAutoLoginFailed;
       }
     }
 
-    if (_users.containsKey(key)) return '该账号已注册,请直接登录';
+    if (_users.containsKey(key)) return AuthErrorCode.accountAlreadyRegistered;
 
     final String salt = _newSalt();
     _users[key] = _StoredUser(
@@ -121,12 +138,12 @@ class AuthService extends ChangeNotifier {
     return null;
   }
 
-  /// 登录。成功返回 null,失败返回错误文案(不区分账号与密码错误)。
-  Future<String?> login({
+  /// 登录。成功返回 null,失败返回稳定错误码(不区分账号与密码错误)。
+  Future<AuthErrorCode?> login({
     required String account,
     required String password,
   }) async {
-    final String? invalid =
+    final AuthErrorCode? invalid =
         validateAccount(account) ?? validatePassword(password);
     if (invalid != null) return invalid;
     final String key = account.trim().toLowerCase();
@@ -137,15 +154,15 @@ class AuthService extends ChangeNotifier {
         {'account': key, 'password': password},
       );
       if (res != null) {
-        if (!res.ok) return res.errorDescription ?? '账号或密码错误';
+        if (!res.ok) return AuthErrorCode.invalidCredentials;
         return _adoptRemoteTokens(res.body, fallbackNickname: key);
       }
     }
 
     final _StoredUser? user = _users[key];
-    if (user == null) return '账号或密码错误';
+    if (user == null) return AuthErrorCode.invalidCredentials;
     if (_hashPassword(password, user.salt) != user.hash) {
-      return '账号或密码错误';
+      return AuthErrorCode.invalidCredentials;
     }
     _current = Account(account: user.account, nickname: user.nickname);
     _backend = AuthBackend.local;
@@ -155,23 +172,25 @@ class AuthService extends ChangeNotifier {
   }
 
   /// 使用 HarmonyOS Account Kit 授权码登录,授权码只在服务端兑换。
-  Future<String?> loginWithHuaweiAuthorizationCode(String code) async {
-    if (code.trim().isEmpty) return '华为账号授权未完成';
+  Future<AuthErrorCode?> loginWithHuaweiAuthorizationCode(String code) async {
+    if (code.trim().isEmpty) {
+      return AuthErrorCode.huaweiAuthorizationIncomplete;
+    }
     final ApiResponse? res = await ApiClient.instance.post('/api/auth/huawei', {
       'authorizationCode': code.trim(),
     });
-    if (res == null) return '云端服务暂不可用,请稍后重试';
-    if (!res.ok) return res.errorDescription ?? '华为账号登录失败';
+    if (res == null) return AuthErrorCode.cloudUnavailable;
+    if (!res.ok) return AuthErrorCode.huaweiLoginFailed;
     return _adoptRemoteTokens(res.body, fallbackNickname: '华为用户');
   }
 
   /// 采纳服务端 OAuth2 形状的令牌响应并建立会话。
-  Future<String?> _adoptRemoteTokens(
+  Future<AuthErrorCode?> _adoptRemoteTokens(
     Map<String, dynamic> payload, {
     required String fallbackNickname,
   }) async {
     final String? access = payload['access_token'] as String?;
-    if (access == null) return '服务返回缺少 access_token';
+    if (access == null) return AuthErrorCode.missingAccessToken;
     final Map<String, dynamic> user =
         payload['user'] as Map<String, dynamic>? ?? <String, dynamic>{};
     final String account = user['account'] as String? ?? fallbackNickname;
@@ -194,13 +213,13 @@ class AuthService extends ChangeNotifier {
     return null;
   }
 
-  Future<String?> _remoteLogin(String account, String password) async {
+  Future<AuthErrorCode?> _remoteLogin(String account, String password) async {
     final ApiResponse? res = await ApiClient.instance.post('/api/auth/login', {
       'account': account,
       'password': password,
     });
-    if (res == null) return '云服务暂不可达';
-    if (!res.ok) return res.errorDescription ?? '账号或密码错误';
+    if (res == null) return AuthErrorCode.cloudUnavailable;
+    if (!res.ok) return AuthErrorCode.invalidCredentials;
     return _adoptRemoteTokens(res.body, fallbackNickname: account);
   }
 
@@ -281,24 +300,24 @@ class AuthService extends ChangeNotifier {
 
   // ---------- 校验 ----------
 
-  String? validateAccount(String value) {
+  AuthErrorCode? validateAccount(String value) {
     final String v = value.trim();
-    if (v.isEmpty) return '请输入账号';
+    if (v.isEmpty) return AuthErrorCode.accountRequired;
     final bool isPhone = RegExp(r'^1[3-9]\d{9}$').hasMatch(v);
     final bool isEmail = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(v);
-    if (!isPhone && !isEmail) return '请输入正确的手机号或邮箱';
+    if (!isPhone && !isEmail) return AuthErrorCode.accountInvalid;
     return null;
   }
 
-  String? validateNickname(String value) {
+  AuthErrorCode? validateNickname(String value) {
     final String v = value.trim();
-    if (v.isEmpty) return '请输入昵称';
-    if (v.length > 20) return '昵称不能超过 20 个字';
+    if (v.isEmpty) return AuthErrorCode.nicknameRequired;
+    if (v.length > 20) return AuthErrorCode.nicknameTooLong;
     return null;
   }
 
-  String? validatePassword(String value) {
-    if (value.length < 6) return '密码至少 6 位';
+  AuthErrorCode? validatePassword(String value) {
+    if (value.length < 6) return AuthErrorCode.passwordTooShort;
     return null;
   }
 

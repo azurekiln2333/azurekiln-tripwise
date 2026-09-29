@@ -3,15 +3,22 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tripwise/main.dart';
+import 'package:tripwise/l10n/app_localizations.dart';
 import 'package:tripwise/models/models.dart';
 import 'package:tripwise/pages/daily_route_edit_page.dart';
 import 'package:tripwise/services/auth_service.dart';
 import 'package:tripwise/widgets/app_scope.dart';
+import 'package:tripwise/widgets/petal_places_map_panel.dart';
+import 'package:tripwise/widgets/petal_map_view.dart';
 
 void main() {
   setUp(() {
-    // 测试环境没有原生实现,给两个通道挂 mock,避免调用挂起。
-    TestWidgetsFlutterBinding.ensureInitialized();
+    // 测试环境没有原生实现,给通道挂 mock,避免调用挂起。
+    final TestWidgetsFlutterBinding binding =
+        TestWidgetsFlutterBinding.ensureInitialized();
+    binding.platformDispatcher.localesTestValue = <Locale>[
+      const Locale('zh', 'CN'),
+    ];
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
           const MethodChannel('tripwise/storage'),
@@ -22,12 +29,19 @@ void main() {
           const MethodChannel('tripwise/agent'),
           (MethodCall call) async => false,
         );
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel('tripwise/map/service'),
+          (MethodCall call) async => <String, Object>{'places': <Object>[]},
+        );
     AuthService.instance.reset();
     // 测试环境跳过云端探测,直接使用本机账号路径。
     AuthService.forceLocalBackend = true;
   });
 
   tearDown(() {
+    TestWidgetsFlutterBinding.instance.platformDispatcher
+        .clearLocalesTestValue();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
           const MethodChannel('tripwise/storage'),
@@ -35,6 +49,11 @@ void main() {
         );
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(const MethodChannel('tripwise/agent'), null);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel('tripwise/map/service'),
+          null,
+        );
   });
 
   testWidgets('home has no fake identity and no seeded trip', (
@@ -46,7 +65,7 @@ void main() {
     expect(find.byType(NavigationBar), findsOneWidget);
     expect(find.textContaining('林然'), findsNothing);
     expect(find.textContaining('京都春日漫游'), findsNothing);
-    expect(find.text('旅行智能体'), findsWidgets);
+    expect(find.text('旅行智能体'), findsNothing);
   });
 
   testWidgets('navigation switches between sections', (
@@ -58,7 +77,8 @@ void main() {
     await tester.tap(find.text('发现'));
     await tester.pumpAndSettle();
 
-    expect(find.text('京都'), findsWidgets);
+    expect(find.byType(PetalPlacesMapPanel), findsOneWidget);
+    expect(find.byType(PetalMapView), findsOneWidget);
   });
 
   testWidgets('agent plans a trip and offers to create it', (
@@ -67,7 +87,11 @@ void main() {
     await tester.pumpWidget(const TripwiseApp());
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byIcon(Icons.auto_awesome_outlined));
+    await tester.tap(find.text('行程').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(FloatingActionButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('AI 生成行程'));
     await tester.pumpAndSettle();
     expect(find.text('旅行智能体'), findsWidgets);
 
@@ -77,6 +101,14 @@ void main() {
 
     expect(find.textContaining('第1天'), findsOneWidget);
     expect(find.textContaining('生成大理3日行程'), findsOneWidget);
+    await tester.tap(find.textContaining('生成大理3日行程'));
+    await tester.pumpAndSettle();
+    expect(find.text('大理3日游'), findsWidgets);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('大理3日游'), findsOneWidget);
   });
 
   testWidgets('trip edit page opens with destination autocomplete', (
@@ -93,7 +125,7 @@ void main() {
       const Offset(0, -300),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('新建行程'));
+    await tester.tap(find.text('新建行程').hitTestable().first);
     await tester.pumpAndSettle();
 
     expect(find.text('出发日期'), findsOneWidget);
@@ -119,6 +151,9 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
+          locale: const Locale('zh', 'CN'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
           home: AppScope(
             repository: repo,
             child: DailyRouteEditPage(tripId: trip.id, dayIndex: 0),
@@ -189,7 +224,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // 确认弹窗里也有“退出”按钮,点确认。
-    await tester.tap(find.text('退出'));
+    await tester.tap(find.widgetWithText(FilledButton, '退出登录'));
     await tester.pumpAndSettle();
     expect(find.text('登录后管理你的旅程'), findsOneWidget);
     expect(find.text('账号'), findsNothing);

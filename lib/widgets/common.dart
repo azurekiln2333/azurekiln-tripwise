@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart' as intl;
 
+import 'package:tripwise/l10n/app_localizations.dart';
 import '../models/models.dart';
+import '../services/transport_schedule_service.dart';
 
 /// 页面通用小组件与日期/文案工具。
 
@@ -147,38 +150,64 @@ class TagChip extends StatelessWidget {
   }
 }
 
-String tripDateRange(Trip trip) {
+String tripDateRange(Trip trip, {String? localeName}) {
   final DateTime s = trip.startDate;
   final DateTime e = trip.endDate;
-  return '${s.year}/${s.month}/${s.day} - ${e.month}/${e.day}';
+  final intl.DateFormat dateFormat = intl.DateFormat.yMd(localeName);
+  return '${dateFormat.format(s)} - ${dateFormat.format(e)}';
 }
 
-String countdownLabel(Trip trip) {
+String countdownLabel(Trip trip, AppLocalizations l10n) {
   final int days = trip.daysUntilStart;
-  if (days < 0) return '已结束';
-  if (days == 0) return '今天出发';
-  if (days == 1) return '明天出发';
-  return '还有 $days 天';
+  if (days < 0) return l10n.commonTripEnded;
+  if (days == 0) return l10n.commonTripLeavesToday;
+  if (days == 1) return l10n.commonTripLeavesTomorrow;
+  return l10n.commonTripLeavesInDays(days);
 }
 
-String tripShareText(Trip trip) {
+String tripShareText(Trip trip, AppLocalizations l10n) {
   final StringBuffer text = StringBuffer()
-    ..writeln('【${trip.title}】')
-    ..writeln('目的地：${trip.destination}')
-    ..writeln('日期：${tripDateRange(trip)}');
-  if (trip.members.isNotEmpty) text.writeln('同行人：${trip.members.join('、')}');
-  if (trip.note.trim().isNotEmpty) text.writeln('备注：${trip.note.trim()}');
+    ..writeln(l10n.commonShareTripTitle(trip.title))
+    ..writeln(l10n.commonShareDestination(trip.destination))
+    ..writeln(
+      l10n.commonShareDates(tripDateRange(trip, localeName: l10n.localeName)),
+    );
+  if (trip.members.isNotEmpty) {
+    text.writeln(l10n.commonShareMembers(trip.members.join(', ')));
+  }
+  if (trip.note.trim().isNotEmpty) {
+    text.writeln(l10n.commonShareNote(trip.note.trim()));
+  }
   text.writeln();
-  text.writeln('行程安排：');
+  text.writeln(l10n.commonShareItinerary);
   for (int day = 0; day < trip.dayCount; day++) {
     final DateTime date = trip.startDate.add(Duration(days: day));
-    text.writeln('第${day + 1}天 ${date.year}/${date.month}/${date.day}');
-    final List<Activity> activities = trip.activitiesOf(day);
+    text.writeln(
+      l10n.commonShareDay(
+        day + 1,
+        intl.DateFormat.yMd(l10n.localeName).format(date),
+      ),
+    );
+    final List<Activity> activities = TransportScheduleService.activitiesForDay(
+      trip,
+      day,
+    );
     if (activities.isEmpty) {
-      text.writeln('  · 暂无安排');
+      text.writeln('  · ${l10n.commonNoActivities}');
     } else {
       for (final Activity activity in activities) {
-        final String time = activity.time == null ? '' : '${activity.time} · ';
+        final String transportTime = activity.type == ActivityType.transport
+            ? TransportScheduleService.formatForDay(
+                trip,
+                activity,
+                day,
+                l10n: l10n,
+              )
+            : '';
+        final String schedule = transportTime.isEmpty
+            ? activity.time ?? ''
+            : transportTime;
+        final String time = schedule.isEmpty ? '' : '$schedule · ';
         text.writeln('  · $time${activity.title}');
       }
     }
@@ -190,8 +219,9 @@ Future<bool> confirmDialog(
   BuildContext context, {
   required String title,
   required String content,
-  String confirmLabel = '删除',
+  String? confirmLabel,
 }) async {
+  final AppLocalizations l10n = AppLocalizations.of(context);
   final bool? confirmed = await showDialog<bool>(
     context: context,
     builder: (BuildContext context) => AlertDialog(
@@ -200,11 +230,11 @@ Future<bool> confirmDialog(
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(false),
-          child: const Text('取消'),
+          child: Text(l10n.commonCancel),
         ),
         FilledButton(
           onPressed: () => Navigator.of(context).pop(true),
-          child: Text(confirmLabel),
+          child: Text(confirmLabel ?? l10n.commonDelete),
         ),
       ],
     ),
@@ -218,37 +248,35 @@ Future<String?> inputDialog(
   required String title,
   String hint = '',
   String? initialValue,
-  String confirmLabel = '确定',
+  String? confirmLabel,
 }) async {
-  final TextEditingController controller = TextEditingController(
-    text: initialValue,
-  );
+  final AppLocalizations l10n = AppLocalizations.of(context);
+  String value = initialValue ?? '';
   final String? result = await showDialog<String>(
     context: context,
     builder: (BuildContext context) => AlertDialog(
       title: Text(title),
-      content: TextField(
-        controller: controller,
+      content: TextFormField(
+        initialValue: initialValue,
         autofocus: true,
         decoration: InputDecoration(hintText: hint),
-        onSubmitted: (String value) => Navigator.of(
-          context,
-        ).pop(value.trim().isEmpty ? null : value.trim()),
+        onChanged: (String text) => value = text,
+        onFieldSubmitted: (String text) =>
+            Navigator.of(context).pop(text.trim().isEmpty ? null : text.trim()),
       ),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('取消'),
+          child: Text(l10n.commonCancel),
         ),
         FilledButton(
           onPressed: () => Navigator.of(
             context,
-          ).pop(controller.text.trim().isEmpty ? null : controller.text.trim()),
-          child: Text(confirmLabel),
+          ).pop(value.trim().isEmpty ? null : value.trim()),
+          child: Text(confirmLabel ?? l10n.commonConfirm),
         ),
       ],
     ),
   );
-  controller.dispose();
   return result;
 }

@@ -39,27 +39,39 @@ void main() {
     repo.addPackingItem(trip.id, '护照');
 
     final List<TripInsight> insights = TripIntelligenceService.analyze(trip);
-    expect(insights.any((item) => item.title.contains('时间冲突')), isTrue);
-    expect(insights.any((item) => item.title.contains('预算接近')), isTrue);
-    expect(insights.any((item) => item.title.contains('行李')), isTrue);
+    expect(
+      insights.any((item) => item.type == TripInsightType.timeConflicts),
+      isTrue,
+    );
+    expect(
+      insights.any((item) => item.type == TripInsightType.budgetNearLimit),
+      isTrue,
+    );
+    expect(
+      insights.any((item) => item.type == TripInsightType.unpackedItems),
+      isTrue,
+    );
   });
 
-  test('pace mode redistributes existing activities without deleting them', () async {
-    final AppRepository repo = AppRepository();
-    await repo.load();
-    final Trip trip = repo.createTrip(
-      title: '节奏调整',
-      destination: '苏州',
-      startDate: DateTime(2026, 12, 1),
-      endDate: DateTime(2026, 12, 3),
-    );
-    for (int index = 0; index < 7; index++) {
-      repo.addActivity(trip.id, 0, '活动$index', null);
-    }
-    repo.applyPaceMode(trip.id, comfortable: true);
-    expect(trip.activities, hasLength(7));
-    expect(trip.activities.every((item) => item.dayIndex <= 2), isTrue);
-    expect(trip.activitiesOf(0), hasLength(3));
-    expect(trip.activitiesOf(1), hasLength(3));
-  });
+  test(
+    'pace mode redistributes existing activities without deleting them',
+    () async {
+      final AppRepository repo = AppRepository();
+      await repo.load();
+      final Trip trip = repo.createTrip(
+        title: '节奏调整',
+        destination: '苏州',
+        startDate: DateTime(2026, 12, 1),
+        endDate: DateTime(2026, 12, 3),
+      );
+      for (int index = 0; index < 7; index++) {
+        repo.addActivity(trip.id, 0, '活动$index', null);
+      }
+      repo.applyPaceMode(trip.id, comfortable: true);
+      expect(trip.activities, hasLength(7));
+      expect(trip.activities.every((item) => item.dayIndex <= 2), isTrue);
+      expect(trip.activitiesOf(0), hasLength(3));
+      expect(trip.activitiesOf(1), hasLength(3));
+    },
+  );
 }

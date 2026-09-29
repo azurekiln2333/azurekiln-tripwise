@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 
 import '../data/app_repository.dart';
+import '../models/data_transfer_failure.dart';
 import 'local_media_service.dart';
 import 'storage_bridge.dart';
 
@@ -19,12 +20,12 @@ class BackupArchiveService {
 
   final StorageBridge _storage = StorageBridge.instance;
 
-  Future<String?> exportToFile(AppRepository repo) async {
+  Future<DataTransferFailure?> exportToFile(AppRepository repo) async {
     String? temporaryName;
     try {
       final String? filesDirectory = await _storage.getFilesDirectory();
       if (filesDirectory == null || filesDirectory.isEmpty) {
-        return '当前平台无法访问应用本地文件目录';
+        return DataTransferFailure.storageUnavailable;
       }
 
       final String json = repo.exportJson(pretty: false);
@@ -36,26 +37,28 @@ class BackupArchiveService {
         final Uint8List? bytes = await LocalMediaService.instance.readImage(
           path,
         );
-        if (bytes == null) return '图片无法读取，备份未导出：$path';
+        if (bytes == null) return DataTransferFailure.unreadableImage;
         archive.addFile(ArchiveFile(path, bytes.length, bytes));
       }
 
       final List<int>? bytes = ZipEncoder().encode(archive);
-      if (bytes == null || bytes.isEmpty) return '无法生成 ZIP 备份';
+      if (bytes == null || bytes.isEmpty) {
+        return DataTransferFailure.archiveCreateFailed;
+      }
       temporaryName =
           'tripwise_export_${DateTime.now().microsecondsSinceEpoch}.zip';
       final File temporaryFile = File(_join(filesDirectory, temporaryName));
       await temporaryFile.writeAsBytes(bytes, flush: true);
       if (!await _storage.exportArchiveFile(temporaryName)) {
-        return '备份导出已取消或失败';
+        return DataTransferFailure.exportCancelled;
       }
       return null;
     } on FileSystemException {
-      return '无法写入应用本地备份文件';
+      return DataTransferFailure.writeFailed;
     } on FormatException {
-      return '当前行程数据格式无效，无法导出';
+      return DataTransferFailure.invalidBackupData;
     } catch (_) {
-      return '生成 ZIP 备份失败';
+      return DataTransferFailure.exportFailed;
     } finally {
       if (temporaryName != null) {
         final String? filesDirectory = await _storage.getFilesDirectory();
@@ -70,23 +73,23 @@ class BackupArchiveService {
     }
   }
 
-  Future<String?> importFromFile(AppRepository repo) async {
+  Future<DataTransferFailure?> importFromFile(AppRepository repo) async {
     String? temporaryName;
     final Map<String, String?> replacedImages = <String, String?>{};
     String? filesDirectory;
     Directory? stagingDirectory;
     try {
       temporaryName = await _storage.importArchiveFile();
-      if (temporaryName == null) return '未选择 ZIP 备份文件';
+      if (temporaryName == null) return DataTransferFailure.archiveNotSelected;
       filesDirectory = await _storage.getFilesDirectory();
       if (filesDirectory == null || filesDirectory.isEmpty) {
-        return '当前平台无法访问应用本地文件目录';
+        return DataTransferFailure.storageUnavailable;
       }
 
       final File archiveFile = File(_join(filesDirectory, temporaryName));
       final int archiveLength = await archiveFile.length();
       if (archiveLength <= 0 || archiveLength > _maxArchiveBytes) {
-        return 'ZIP 文件为空或超过 512 MB';
+        return DataTransferFailure.invalidArchiveSize;
       }
       final Archive archive = ZipDecoder().decodeBytes(
         await archiveFile.readAsBytes(),
@@ -95,7 +98,7 @@ class BackupArchiveService {
       for (final ArchiveFile entry in archive.files) {
         if (entry.isFile && !entry.isSymbolicLink) {
           if (entries.containsKey(entry.name)) {
-            return 'ZIP 中存在重复文件：${entry.name}';
+            return DataTransferFailure.duplicateArchiveEntry;
           }
           entries[entry.name] = entry;
         }
@@ -103,7 +106,7 @@ class BackupArchiveService {
 
       final ArchiveFile? jsonEntry = entries[_jsonFileName];
       if (jsonEntry == null || jsonEntry.size > 20 * 1024 * 1024) {
-        return 'ZIP 中缺少有效的行程 JSON';
+        return DataTransferFailure.missingArchiveJson;
       }
       final String json = utf8.decode(jsonEntry.content as List<int>);
       final Set<String> imagePaths = _collectImagePaths(jsonDecode(json));
@@ -111,11 +114,11 @@ class BackupArchiveService {
       for (final String path in imagePaths) {
         final ArchiveFile? image = entries[path];
         if (image == null || image.size <= 0 || image.size > _maxImageBytes) {
-          return 'ZIP 缺少图片或图片超过 100 MB：$path';
+          return DataTransferFailure.missingArchiveImage;
         }
         final dynamic content = image.content;
         if (content is! List<int> || content.length != image.size) {
-          return 'ZIP 中的图片数据无效：$path';
+          return DataTransferFailure.invalidArchiveImage;
         }
         imageBytes[path] = Uint8List.fromList(content);
       }
@@ -153,25 +156,25 @@ class BackupArchiveService {
         await staged.rename(destination.path);
       }
 
-      final String? error = await repo.importJson(json);
-      if (error != null) {
+      final DataTransferFailure? failure = await repo.importJson(json);
+      if (failure != null) {
         await _restoreReplacedImages(filesDirectory, replacedImages);
         replacedImages.clear();
-        return error;
+        return failure;
       }
       return null;
     } on FormatException {
       await _restoreReplacedImages(filesDirectory, replacedImages);
       replacedImages.clear();
-      return 'ZIP 内容不是有效的备份文件';
+      return DataTransferFailure.invalidArchiveFormat;
     } on FileSystemException {
       await _restoreReplacedImages(filesDirectory, replacedImages);
       replacedImages.clear();
-      return '无法读取备份或恢复图片文件';
+      return DataTransferFailure.readFailed;
     } catch (_) {
       await _restoreReplacedImages(filesDirectory, replacedImages);
       replacedImages.clear();
-      return '导入 ZIP 备份失败';
+      return DataTransferFailure.importFailed;
     } finally {
       if (temporaryName != null && filesDirectory != null) {
         await _storage.deleteTemporaryFile(temporaryName);

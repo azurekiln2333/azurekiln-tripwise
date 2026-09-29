@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart' as intl;
 
+import 'package:tripwise/l10n/app_localizations.dart';
 import '../models/models.dart';
 import '../services/trip_share_service.dart';
 import '../widgets/app_scope.dart';
@@ -31,6 +33,7 @@ class MemoriesTab extends StatelessWidget {
     final TripStatistics report = TripShareService.statistics(trip);
     final TextTheme text = Theme.of(context).textTheme;
     final ColorScheme colors = Theme.of(context).colorScheme;
+    final AppLocalizations l10n = AppLocalizations.of(context);
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
       children: [
@@ -38,19 +41,19 @@ class MemoriesTab extends StatelessWidget {
           children: [
             Expanded(
               child: Text(
-                '旅程回顾',
+                l10n.memoriesTitle,
                 style: text.titleMedium?.copyWith(fontWeight: FontWeight.w700),
               ),
             ),
             IconButton(
-              tooltip: '添加媒体引用',
+              tooltip: l10n.memoriesAddMediaTooltip,
               icon: const Icon(Icons.add_photo_alternate_outlined),
               onPressed: () => _addMedia(context, trip),
             ),
           ],
         ),
         Text(
-          '统计来自当前行程本地数据，媒体仅保存 URI 或平台标识。',
+          l10n.memoriesLocalStatsDescription,
           style: text.bodySmall?.copyWith(color: colors.onSurfaceVariant),
         ),
         const SizedBox(height: 12),
@@ -60,23 +63,23 @@ class MemoriesTab extends StatelessWidget {
           children: [
             Expanded(
               child: Text(
-                '媒体引用',
+                l10n.memoriesMediaReferences,
                 style: text.titleMedium?.copyWith(fontWeight: FontWeight.w700),
               ),
             ),
             Text(
-              '${trip.media.length} 条',
+              l10n.memoriesMediaCount(trip.media.length),
               style: text.labelMedium?.copyWith(color: colors.onSurfaceVariant),
             ),
           ],
         ),
         const SizedBox(height: 8),
         if (trip.media.isEmpty)
-          const Card(
+          Card(
             child: ListTile(
-              leading: Icon(Icons.photo_library_outlined),
-              title: Text('还没有回忆媒体'),
-              subtitle: Text('可以粘贴本地图片路径或系统媒体标识，备份不会复制图片文件。'),
+              leading: const Icon(Icons.photo_library_outlined),
+              title: Text(l10n.memoriesEmptyTitle),
+              subtitle: Text(l10n.memoriesEmptyDescription),
             ),
           )
         else
@@ -88,15 +91,22 @@ class MemoriesTab extends StatelessWidget {
                 alignment: Alignment.centerRight,
                 padding: const EdgeInsets.only(right: 18),
                 color: colors.errorContainer,
-                child: Icon(Icons.delete_outline, color: colors.onErrorContainer),
+                child: Icon(
+                  Icons.delete_outline,
+                  color: colors.onErrorContainer,
+                ),
               ),
               onDismissed: (_) => repo.removeMediaReference(trip.id, media.id),
               child: Card(
                 margin: const EdgeInsets.only(bottom: 8),
                 child: ListTile(
                   leading: const Icon(Icons.image_outlined),
-                  title: Text(media.caption ?? '第${media.dayIndex + 1}天媒体'),
-                  subtitle: Text('第${media.dayIndex + 1}天 · ${media.uri}'),
+                  title: Text(
+                    media.caption ?? l10n.memoriesDayMedia(media.dayIndex + 1),
+                  ),
+                  subtitle: Text(
+                    l10n.memoriesMediaLocation(media.dayIndex + 1, media.uri),
+                  ),
                 ),
               ),
             ),
@@ -114,13 +124,50 @@ class _StatsGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ColorScheme colors = Theme.of(context).colorScheme;
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final intl.NumberFormat numberFormat = intl.NumberFormat.decimalPattern(
+      l10n.localeName,
+    );
     final List<(String, String, IconData)> stats = [
-      ('旅程', '${report.days} 天', Icons.calendar_today_outlined),
-      ('活动', '${report.completedActivityCount}/${report.activityCount}', Icons.route_outlined),
-      ('待办', '${report.completedTodoCount}/${report.todoCount}', Icons.checklist_outlined),
-      ('行李', '${report.packedCount}/${report.packingCount}', Icons.luggage_outlined),
-      ('预订', '${report.bookingCount}', Icons.confirmation_number_outlined),
-      ('回忆', '${report.journalCount + report.mediaCount}', Icons.auto_stories_outlined),
+      (
+        l10n.memoriesStatTrip,
+        l10n.memoriesDayCount(report.days),
+        Icons.calendar_today_outlined,
+      ),
+      (
+        l10n.memoriesStatActivities,
+        l10n.memoriesCompletedOfTotal(
+          numberFormat.format(report.completedActivityCount),
+          numberFormat.format(report.activityCount),
+        ),
+        Icons.route_outlined,
+      ),
+      (
+        l10n.memoriesStatTodos,
+        l10n.memoriesCompletedOfTotal(
+          numberFormat.format(report.completedTodoCount),
+          numberFormat.format(report.todoCount),
+        ),
+        Icons.checklist_outlined,
+      ),
+      (
+        l10n.memoriesStatPacking,
+        l10n.memoriesCompletedOfTotal(
+          numberFormat.format(report.packedCount),
+          numberFormat.format(report.packingCount),
+        ),
+        Icons.luggage_outlined,
+      ),
+      (
+        l10n.memoriesStatBookings,
+        numberFormat.format(report.bookingCount),
+        Icons.confirmation_number_outlined,
+      ),
+      (
+        l10n.memoriesStatMemories,
+        numberFormat.format(report.journalCount + report.mediaCount),
+        Icons.auto_stories_outlined,
+      ),
     ];
     return GridView.builder(
       shrinkWrap: true,
@@ -172,20 +219,21 @@ class _MediaDialogState extends State<_MediaDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     return AlertDialog(
-      title: const Text('添加媒体引用'),
+      title: Text(l10n.memoriesAddMediaTitle),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             DropdownButtonFormField<int>(
               initialValue: _dayIndex,
-              decoration: const InputDecoration(labelText: '归属天数'),
+              decoration: InputDecoration(labelText: l10n.memoriesDayLabel),
               items: List<int>.generate(widget.dayCount, (int index) => index)
                   .map(
                     (int index) => DropdownMenuItem<int>(
                       value: index,
-                      child: Text('第${index + 1}天'),
+                      child: Text(l10n.memoriesDayOption(index + 1)),
                     ),
                   )
                   .toList(),
@@ -197,15 +245,17 @@ class _MediaDialogState extends State<_MediaDialog> {
             TextField(
               controller: _uriController,
               autofocus: true,
-              decoration: const InputDecoration(
-                labelText: '本地 URI 或媒体标识',
-                hintText: '例如 content://media/... 或 /storage/...',
+              decoration: InputDecoration(
+                labelText: l10n.memoriesMediaUriLabel,
+                hintText: l10n.memoriesMediaUriHint,
               ),
             ),
             const SizedBox(height: 12),
             TextField(
               controller: _captionController,
-              decoration: const InputDecoration(labelText: '说明(可选)'),
+              decoration: InputDecoration(
+                labelText: l10n.memoriesCaptionOptional,
+              ),
             ),
             if (_error != null)
               Align(
@@ -214,7 +264,9 @@ class _MediaDialogState extends State<_MediaDialog> {
                   padding: const EdgeInsets.only(top: 8),
                   child: Text(
                     _error!,
-                    style: TextStyle(color: Theme.of(context).colorScheme.error),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
                   ),
                 ),
               ),
@@ -224,13 +276,13 @@ class _MediaDialogState extends State<_MediaDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('取消'),
+          child: Text(l10n.commonCancel),
         ),
         FilledButton(
           onPressed: () {
             final String uri = _uriController.text.trim();
             if (uri.isEmpty) {
-              setState(() => _error = '请填写媒体 URI 或标识');
+              setState(() => _error = l10n.memoriesMediaUriRequired);
               return;
             }
             Navigator.of(context).pop((
@@ -241,7 +293,7 @@ class _MediaDialogState extends State<_MediaDialog> {
                   : _captionController.text.trim(),
             ));
           },
-          child: const Text('保存'),
+          child: Text(l10n.commonSave),
         ),
       ],
     );

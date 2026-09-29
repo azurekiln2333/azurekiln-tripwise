@@ -1,13 +1,17 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
 
 import 'package:tripwise/data/app_repository.dart';
+import 'package:tripwise/l10n/app_localizations_zh.dart';
+import 'package:tripwise/models/data_transfer_failure.dart';
 import 'package:tripwise/models/models.dart';
 import 'package:tripwise/services/trip_finance_service.dart';
 import 'package:tripwise/services/trip_planner_service.dart';
 import 'package:tripwise/services/trip_share_service.dart';
 
 void main() {
+  setUpAll(() => initializeDateFormatting('zh'));
   setUp(() {
     TestWidgetsFlutterBinding.ensureInitialized();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
@@ -304,7 +308,10 @@ void main() {
     expect(trip.activitiesOf(1).first.fromLocation, '学校');
     expect(trip.activitiesOf(1)[1].vehicleNumber, 'G103');
     expect(trip.activitiesOf(1).last.address, '静安区示例路 1 号');
-    expect(trip.activitiesOf(1).every((Activity item) => item.id.isNotEmpty), isTrue);
+    expect(
+      trip.activitiesOf(1).every((Activity item) => item.id.isNotEmpty),
+      isTrue,
+    );
 
     final Activity legacy = Activity.fromJson(<String, dynamic>{
       'id': 'legacy',
@@ -335,6 +342,7 @@ void main() {
       final List<CalendarEntry> entries = TripPlannerService.entriesOnDate(
         repo.trips,
         DateTime(2026, 10, 1),
+        l10n: AppLocalizationsZh(),
       );
       expect(entries.map((CalendarEntry e) => e.title), contains('洱海'));
       expect(entries.map((CalendarEntry e) => e.title), contains('日历测试'));
@@ -586,38 +594,47 @@ void main() {
     expect(repo.trips.single.title, '保留测试');
   });
 
-  test('share service creates statistics and excludes sensitive data by default', () async {
-    final AppRepository repo = AppRepository();
-    await repo.load();
-    final Trip trip = repo.createTrip(
-      title: '分享测试',
-      destination: '成都',
-      startDate: DateTime(2026, 10, 1),
-      endDate: DateTime(2026, 10, 3),
-    );
-    repo.addActivity(trip.id, 0, '宽窄巷子', null);
-    repo.addTravelDocument(
-      trip.id,
-      kind: '护照',
-      label: '护照',
-      value: 'E12345678',
-    );
-    repo.addJournalEntry(trip.id, dayIndex: 0, text: '吃到了好吃的火锅');
-    final TripStatistics report = TripShareService.statistics(trip);
-    expect(report.days, 3);
-    expect(report.activityCount, 1);
-    expect(report.journalCount, 1);
-    expect(TripShareService.shortText(trip), contains('成都'));
-    expect(TripShareService.fullText(trip), contains('宽窄巷子'));
+  test(
+    'share service creates statistics and excludes sensitive data by default',
+    () async {
+      final AppRepository repo = AppRepository();
+      await repo.load();
+      final Trip trip = repo.createTrip(
+        title: '分享测试',
+        destination: '成都',
+        startDate: DateTime(2026, 10, 1),
+        endDate: DateTime(2026, 10, 3),
+      );
+      repo.addActivity(trip.id, 0, '宽窄巷子', null);
+      repo.addTravelDocument(
+        trip.id,
+        kind: '护照',
+        label: '护照',
+        value: 'E12345678',
+      );
+      repo.addJournalEntry(trip.id, dayIndex: 0, text: '吃到了好吃的火锅');
+      final TripStatistics report = TripShareService.statistics(trip);
+      expect(report.days, 3);
+      expect(report.activityCount, 1);
+      expect(report.journalCount, 1);
+      expect(
+        TripShareService.shortText(trip, AppLocalizationsZh()),
+        contains('成都'),
+      );
+      expect(
+        TripShareService.fullText(trip, AppLocalizationsZh()),
+        contains('宽窄巷子'),
+      );
 
-    final String bundle = TripShareService.encodeBundle(trip);
-    expect(bundle, contains('tripwise-trip-share'));
-    expect(bundle, contains('sensitiveDataOmitted'));
-    expect(bundle, isNot(contains('E12345678')));
-    final TripShareBundle decoded = TripShareService.decodeBundle(bundle);
-    expect(decoded.trip.documents, isEmpty);
-    expect(decoded.trip.title, '分享测试');
-  });
+      final String bundle = TripShareService.encodeBundle(trip);
+      expect(bundle, contains('tripwise-trip-share'));
+      expect(bundle, contains('sensitiveDataOmitted'));
+      expect(bundle, isNot(contains('E12345678')));
+      final TripShareBundle decoded = TripShareService.decodeBundle(bundle);
+      expect(decoded.trip.documents, isEmpty);
+      expect(decoded.trip.title, '分享测试');
+    },
+  );
 
   test('share bundle can explicitly include sensitive data', () async {
     final AppRepository repo = AppRepository();
@@ -641,23 +658,29 @@ void main() {
     expect(decoded.trip.documents.single.value, 'POLICY-42');
   });
 
-  test('share bundle import confirms by validation and never overwrites', () async {
-    final AppRepository source = AppRepository();
-    await source.load();
-    final Trip sourceTrip = source.createTrip(
-      title: '可分享行程',
-      destination: '西安',
-      startDate: DateTime(2026, 11, 1),
-      endDate: DateTime(2026, 11, 2),
-    );
-    final String bundle = TripShareService.encodeBundle(sourceTrip);
+  test(
+    'share bundle import confirms by validation and never overwrites',
+    () async {
+      final AppRepository source = AppRepository();
+      await source.load();
+      final Trip sourceTrip = source.createTrip(
+        title: '可分享行程',
+        destination: '西安',
+        startDate: DateTime(2026, 11, 1),
+        endDate: DateTime(2026, 11, 2),
+      );
+      final String bundle = TripShareService.encodeBundle(sourceTrip);
 
-    final AppRepository target = AppRepository();
-    await target.load();
-    expect(await target.importShareBundle(bundle), isNull);
-    expect(target.trips.single.title, '可分享行程');
-    expect(await target.importShareBundle(bundle), contains('同 ID'));
-    expect(target.trips, hasLength(1));
-    expect(await target.importShareBundle('{"format":"bad"}'), isNotNull);
-  });
+      final AppRepository target = AppRepository();
+      await target.load();
+      expect(await target.importShareBundle(bundle), isNull);
+      expect(target.trips.single.title, '可分享行程');
+      expect(
+        await target.importShareBundle(bundle),
+        DataTransferFailure.duplicateTripId,
+      );
+      expect(target.trips, hasLength(1));
+      expect(await target.importShareBundle('{"format":"bad"}'), isNotNull);
+    },
+  );
 }

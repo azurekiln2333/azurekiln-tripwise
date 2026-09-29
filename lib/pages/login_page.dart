@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'package:tripwise/l10n/app_localizations.dart';
 import '../services/api_client.dart';
 import '../services/auth_service.dart';
 import '../services/huawei_auth_bridge.dart';
@@ -60,19 +61,20 @@ class _LoginViewState extends State<LoginView> {
   Future<void> _submit() async {
     if (_submitting) return;
     final AuthService auth = AuthService.instance;
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final String account = _accountController.text;
     final String password = _passwordController.text;
 
     if (_mode == _AuthMode.login) {
       setState(() {
-        _accountError = auth.validateAccount(account);
-        _passwordError = auth.validatePassword(password);
+        _accountError = _authErrorMessage(auth.validateAccount(account));
+        _passwordError = _authErrorMessage(auth.validatePassword(password));
         _nicknameError = null;
         _confirmError = null;
       });
       if (_accountError != null || _passwordError != null) return;
       setState(() => _submitting = true);
-      final String? error = await auth.login(
+      final AuthErrorCode? error = await auth.login(
         account: account,
         password: password,
       );
@@ -81,7 +83,7 @@ class _LoginViewState extends State<LoginView> {
       if (error != null) {
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
-          ..showSnackBar(SnackBar(content: Text(error)));
+          ..showSnackBar(SnackBar(content: Text(_authErrorMessage(error)!)));
       } else {
         widget.onAuthenticated?.call();
       }
@@ -90,10 +92,12 @@ class _LoginViewState extends State<LoginView> {
 
     final String confirm = _confirmController.text;
     setState(() {
-      _accountError = auth.validateAccount(account);
-      _nicknameError = auth.validateNickname(_nicknameController.text);
-      _passwordError = auth.validatePassword(password);
-      _confirmError = confirm == password ? null : '两次输入的密码不一致';
+      _accountError = _authErrorMessage(auth.validateAccount(account));
+      _nicknameError = _authErrorMessage(
+        auth.validateNickname(_nicknameController.text),
+      );
+      _passwordError = _authErrorMessage(auth.validatePassword(password));
+      _confirmError = confirm == password ? null : l10n.loginPasswordMismatch;
     });
     if (_accountError != null ||
         _nicknameError != null ||
@@ -102,7 +106,7 @@ class _LoginViewState extends State<LoginView> {
       return;
     }
     setState(() => _submitting = true);
-    final String? error = await auth.register(
+    final AuthErrorCode? error = await auth.register(
       account: account,
       nickname: _nicknameController.text,
       password: password,
@@ -112,7 +116,7 @@ class _LoginViewState extends State<LoginView> {
     if (error != null) {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(error)));
+        ..showSnackBar(SnackBar(content: Text(_authErrorMessage(error)!)));
     } else {
       widget.onAuthenticated?.call();
     }
@@ -120,28 +124,29 @@ class _LoginViewState extends State<LoginView> {
 
   Future<void> _huaweiLogin() async {
     if (_submitting) return;
+    final AppLocalizations l10n = AppLocalizations.of(context);
     setState(() => _submitting = true);
+    AuthErrorCode? authError;
     String? error;
     try {
       final String? code = await HuaweiAuthBridge.instance.login();
       if (code == null || code.isEmpty) {
-        error = '华为账号登录未完成';
+        authError = AuthErrorCode.huaweiAuthorizationIncomplete;
       } else {
-        error = await AuthService.instance.loginWithHuaweiAuthorizationCode(
+        authError = await AuthService.instance.loginWithHuaweiAuthorizationCode(
           code,
         );
       }
     } on MissingPluginException {
-      error = '华为账号登录仅支持 HarmonyOS 设备';
-    } on PlatformException catch (e) {
-      error = e.message == null || e.message!.isEmpty
-          ? '华为账号登录失败'
-          : '华为账号登录失败: ${e.message}';
+      error = l10n.loginHuaweiHarmonyOnly;
+    } on PlatformException {
+      authError = AuthErrorCode.huaweiLoginFailed;
     } catch (_) {
-      error = '华为账号登录失败,请改用普通账号登录';
+      authError = AuthErrorCode.huaweiLoginFailed;
     }
     if (!mounted) return;
     setState(() => _submitting = false);
+    error ??= _authErrorMessage(authError);
     if (error != null) {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
@@ -151,10 +156,34 @@ class _LoginViewState extends State<LoginView> {
     }
   }
 
+  String? _authErrorMessage(AuthErrorCode? code) {
+    if (code == null) return null;
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    return switch (code) {
+      AuthErrorCode.accountRequired => l10n.loginAccountRequired,
+      AuthErrorCode.accountInvalid => l10n.loginAccountInvalid,
+      AuthErrorCode.nicknameRequired => l10n.loginNicknameRequired,
+      AuthErrorCode.nicknameTooLong => l10n.loginNicknameTooLong,
+      AuthErrorCode.passwordTooShort => l10n.loginPasswordTooShort,
+      AuthErrorCode.registrationFailed => l10n.loginRegistrationFailed,
+      AuthErrorCode.registrationSucceededAutoLoginFailed =>
+        l10n.loginRegistrationSucceededAutoLoginFailed,
+      AuthErrorCode.accountAlreadyRegistered =>
+        l10n.loginAccountAlreadyRegistered,
+      AuthErrorCode.invalidCredentials => l10n.loginInvalidCredentials,
+      AuthErrorCode.huaweiAuthorizationIncomplete =>
+        l10n.loginHuaweiAuthorizationIncomplete,
+      AuthErrorCode.cloudUnavailable => l10n.loginCloudUnavailable,
+      AuthErrorCode.huaweiLoginFailed => l10n.loginHuaweiLoginFailed,
+      AuthErrorCode.missingAccessToken => l10n.loginServiceResponseInvalid,
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     final ColorScheme colors = Theme.of(context).colorScheme;
     final TextTheme text = Theme.of(context).textTheme;
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final bool isRegister = _mode == _AuthMode.register;
 
     return Center(
@@ -168,7 +197,7 @@ class _LoginViewState extends State<LoginView> {
               Icon(Icons.explore_outlined, size: 52, color: colors.primary),
               const SizedBox(height: 12),
               Text(
-                '行程有谱',
+                l10n.appTitle,
                 textAlign: TextAlign.center,
                 style: text.headlineSmall?.copyWith(
                   fontWeight: FontWeight.w700,
@@ -176,7 +205,7 @@ class _LoginViewState extends State<LoginView> {
               ),
               const SizedBox(height: 4),
               Text(
-                '登录后同步你的行程与收藏',
+                l10n.loginTagline,
                 textAlign: TextAlign.center,
                 style: text.bodyMedium?.copyWith(
                   color: colors.onSurfaceVariant,
@@ -187,7 +216,7 @@ class _LoginViewState extends State<LoginView> {
                 key: const ValueKey<String>('huaweiLogin'),
                 onPressed: _submitting ? null : _huaweiLogin,
                 icon: const Icon(Icons.account_circle_outlined),
-                label: const Text('华为账号一键登录'),
+                label: Text(l10n.loginHuaweiOneTap),
               ),
               const SizedBox(height: 12),
               Row(
@@ -196,7 +225,7 @@ class _LoginViewState extends State<LoginView> {
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     child: Text(
-                      '或使用普通账号',
+                      l10n.loginOrRegularAccount,
                       style: text.labelSmall?.copyWith(
                         color: colors.onSurfaceVariant,
                       ),
@@ -207,15 +236,15 @@ class _LoginViewState extends State<LoginView> {
               ),
               const SizedBox(height: 12),
               SegmentedButton<_AuthMode>(
-                segments: const [
+                segments: [
                   ButtonSegment(
                     value: _AuthMode.login,
-                    label: Text('登录'),
+                    label: Text(l10n.loginAction),
                     icon: Icon(Icons.login),
                   ),
                   ButtonSegment(
                     value: _AuthMode.register,
-                    label: Text('注册'),
+                    label: Text(l10n.loginRegisterAction),
                     icon: Icon(Icons.person_add_alt_outlined),
                   ),
                 ],
@@ -234,8 +263,8 @@ class _LoginViewState extends State<LoginView> {
                 keyboardType: TextInputType.emailAddress,
                 autofillHints: const [AutofillHints.username],
                 decoration: InputDecoration(
-                  labelText: '账号',
-                  hintText: '手机号或邮箱',
+                  labelText: l10n.loginAccountLabel,
+                  hintText: l10n.loginAccountHint,
                   prefixIcon: const Icon(Icons.person_outline),
                   errorText: _accountError,
                 ),
@@ -245,8 +274,8 @@ class _LoginViewState extends State<LoginView> {
                 TextField(
                   controller: _nicknameController,
                   decoration: InputDecoration(
-                    labelText: '昵称',
-                    hintText: '在应用里展示的名字',
+                    labelText: l10n.loginNicknameLabel,
+                    hintText: l10n.loginNicknameHint,
                     prefixIcon: const Icon(Icons.badge_outlined),
                     errorText: _nicknameError,
                   ),
@@ -258,11 +287,13 @@ class _LoginViewState extends State<LoginView> {
                 obscureText: _obscurePassword,
                 autofillHints: const [AutofillHints.password],
                 decoration: InputDecoration(
-                  labelText: '密码',
+                  labelText: l10n.loginPasswordLabel,
                   prefixIcon: const Icon(Icons.lock_outline),
                   errorText: _passwordError,
                   suffixIcon: IconButton(
-                    tooltip: _obscurePassword ? '显示密码' : '隐藏密码',
+                    tooltip: _obscurePassword
+                        ? l10n.loginShowPassword
+                        : l10n.loginHidePassword,
                     onPressed: () =>
                         setState(() => _obscurePassword = !_obscurePassword),
                     icon: Icon(
@@ -279,7 +310,7 @@ class _LoginViewState extends State<LoginView> {
                   controller: _confirmController,
                   obscureText: true,
                   decoration: InputDecoration(
-                    labelText: '确认密码',
+                    labelText: l10n.loginConfirmPasswordLabel,
                     prefixIcon: const Icon(Icons.lock_reset_outlined),
                     errorText: _confirmError,
                   ),
@@ -291,18 +322,20 @@ class _LoginViewState extends State<LoginView> {
                 onPressed: _submitting ? null : _submit,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 6),
-                  child: Text(isRegister ? '注 册' : '登 录'),
+                  child: Text(
+                    isRegister ? l10n.loginRegisterAction : l10n.loginAction,
+                  ),
                 ),
               ),
               const SizedBox(height: 12),
               Text(
                 _backendMode == 'offline'
-                    ? '未检测到行程有谱云服务,账号仅保存在本机'
+                    ? l10n.loginBackendOffline
                     : _backendMode == 'local'
-                    ? '已连接行程有谱云服务'
+                    ? l10n.loginBackendLocal
                     : _backendMode == 'gateway'
-                    ? '已连接行程有谱云(联动 azurekiln-oauth2 网关)'
-                    : '正在检测云服务…',
+                    ? l10n.loginBackendGateway
+                    : l10n.loginBackendChecking,
                 textAlign: TextAlign.center,
                 style: text.labelSmall?.copyWith(
                   color: colors.onSurfaceVariant,

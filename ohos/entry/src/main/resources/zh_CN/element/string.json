@@ -6,11 +6,15 @@
     },
     {
       "name": "EntryAbility_desc",
-      "value": "description"
+      "value": "旅行行程助手"
     },
     {
       "name": "EntryAbility_label",
       "value": "行程有谱"
+    },
+    {
+      "name": "location_permission_reason",
+      "value": "用于在发现页显示您附近的景点"
     }
   ]
 }

@@ -1,6 +1,10 @@
 import 'dart:convert';
 
+import 'package:intl/intl.dart' as intl;
+
+import '../l10n/app_localizations.dart';
 import '../models/models.dart';
+import 'transport_schedule_service.dart';
 
 /// 行程复盘统计,所有数字均由本地行程数据计算,不依赖外部服务。
 class TripStatistics {
@@ -34,7 +38,8 @@ class TripStatistics {
   final Map<String, double> spentByCurrency;
   final double? budget;
 
-  double get activityCompletion => _ratio(completedActivityCount, activityCount);
+  double get activityCompletion =>
+      _ratio(completedActivityCount, activityCount);
   double get todoCompletion => _ratio(completedTodoCount, todoCount);
   double get packingCompletion => _ratio(packedCount, packingCount);
 
@@ -87,12 +92,14 @@ class TripShareBundle {
     required this.statistics,
     required this.exportedAt,
     required this.includesSensitive,
+    this.places = const <TripPlace>[],
   });
 
   final Trip trip;
   final TripStatistics statistics;
   final DateTime exportedAt;
   final bool includesSensitive;
+  final List<TripPlace> places;
 
   Map<String, dynamic> toJson() => {
     'format': 'tripwise-trip-share',
@@ -101,6 +108,7 @@ class TripShareBundle {
     'includesSensitive': includesSensitive,
     'sensitiveDataOmitted': !includesSensitive,
     'trip': trip.toJson(),
+    'places': places.map((TripPlace place) => place.toJson()).toList(),
     'statistics': statistics.toJson(),
   };
 
@@ -117,9 +125,16 @@ class TripShareBundle {
       throw const FormatException('分享包缺少行程数据');
     }
     final dynamic exportedAt = json['exportedAt'];
+    final Trip trip = Trip.fromJson(rawTrip);
     return TripShareBundle(
-      trip: Trip.fromJson(rawTrip),
-      statistics: TripStatistics.fromTrip(Trip.fromJson(rawTrip)),
+      trip: trip,
+      statistics: TripStatistics.fromTrip(trip),
+      places: (json['places'] as List<dynamic>? ?? <dynamic>[])
+          .map(
+            (dynamic value) =>
+                TripPlace.fromJson(value as Map<String, dynamic>),
+          )
+          .toList(),
       exportedAt: exportedAt is String
           ? DateTime.parse(exportedAt)
           : DateTime.now(),
@@ -134,50 +149,103 @@ class TripShareService {
 
   static TripStatistics statistics(Trip trip) => TripStatistics.fromTrip(trip);
 
-  static String shortText(Trip trip) {
+  static String shortText(Trip trip, AppLocalizations l10n) {
     final TripStatistics report = statistics(trip);
-    final String spent = _money(report.spentByCurrency);
-    return '【${trip.title}】${trip.destination} · ${report.days}天\n'
-        '${tripDate(trip)} · ${report.activityCount}项安排 · 日记${report.journalCount}篇'
-        '${spent.isEmpty ? '' : ' · 花费$spent'}';
+    final String spent = _money(report.spentByCurrency, l10n);
+    return l10n.tripShareShortSummary(
+      trip.title,
+      trip.destination,
+      report.days,
+      tripDate(trip, localeName: l10n.localeName),
+      report.activityCount,
+      report.journalCount,
+      spent.isEmpty ? '' : l10n.tripShareSpent(spent),
+    );
   }
 
-  static String fullText(Trip trip) {
+  static String fullText(Trip trip, AppLocalizations l10n) {
     final TripStatistics report = statistics(trip);
     final StringBuffer text = StringBuffer()
-      ..writeln('【${trip.title}】')
-      ..writeln('目的地：${trip.destination}')
-      ..writeln('日期：${tripDate(trip)} · 共${report.days}天');
-    if (trip.members.isNotEmpty) text.writeln('同行人：${trip.members.join('、')}');
-    if (trip.note.trim().isNotEmpty) text.writeln('备注：${trip.note.trim()}');
+      ..writeln(l10n.commonShareTripTitle(trip.title))
+      ..writeln(l10n.commonShareDestination(trip.destination))
+      ..writeln(
+        l10n.commonShareDates(tripDate(trip, localeName: l10n.localeName)),
+      );
+    if (trip.members.isNotEmpty) {
+      final String separator = l10n.localeName.startsWith('zh') ? '、' : ', ';
+      text.writeln(l10n.commonShareMembers(trip.members.join(separator)));
+    }
+    if (trip.note.trim().isNotEmpty) {
+      text.writeln(l10n.commonShareNote(trip.note.trim()));
+    }
     text
       ..writeln()
-      ..writeln('旅程统计：')
-      ..writeln('活动 ${report.completedActivityCount}/${report.activityCount} 完成')
-      ..writeln('待办 ${report.completedTodoCount}/${report.todoCount} 完成')
-      ..writeln('行李 ${report.packedCount}/${report.packingCount} 已准备')
-      ..writeln('预订 ${report.bookingCount} 项 · 日记 ${report.journalCount} 篇 · 回忆 ${report.mediaCount} 条');
+      ..writeln(l10n.tripShareStatisticsHeading)
+      ..writeln(
+        l10n.tripShareActivityProgress(
+          report.completedActivityCount,
+          report.activityCount,
+        ),
+      )
+      ..writeln(
+        l10n.tripShareTodoProgress(report.completedTodoCount, report.todoCount),
+      )
+      ..writeln(
+        l10n.tripSharePackingProgress(report.packedCount, report.packingCount),
+      )
+      ..writeln(
+        l10n.tripShareBookingJournalMedia(
+          report.bookingCount,
+          report.journalCount,
+          report.mediaCount,
+        ),
+      );
     if (report.spentByCurrency.isNotEmpty) {
-      text.writeln('花费：${_money(report.spentByCurrency)}');
+      text.writeln(l10n.tripShareExpense(_money(report.spentByCurrency, l10n)));
     }
     text.writeln();
     for (int day = 0; day < trip.dayCount; day++) {
       final DateTime date = trip.startDate.add(Duration(days: day));
-      text.writeln('第${day + 1}天 ${_date(date)}');
-      final List<Activity> activities = trip.activitiesOf(day);
+      text.writeln(
+        l10n.commonShareDay(
+          day + 1,
+          intl.DateFormat.yMd(l10n.localeName).format(date),
+        ),
+      );
+      final List<Activity> activities =
+          TransportScheduleService.activitiesForDay(trip, day);
       if (activities.isEmpty) {
-        text.writeln('  · 暂无安排');
+        text.writeln('  · ${l10n.tripShareNoActivities}');
       } else {
         for (final Activity activity in activities) {
-          final String time = activity.time == null ? '' : '${activity.time} · ';
+          final String transportTime = activity.type == ActivityType.transport
+              ? TransportScheduleService.formatForDay(
+                  trip,
+                  activity,
+                  day,
+                  l10n: l10n,
+                )
+              : '';
+          final String schedule = transportTime.isEmpty
+              ? activity.time ?? ''
+              : transportTime;
+          final String time = schedule.isEmpty ? '' : '$schedule · ';
           text.writeln('  · $time${activity.title}');
         }
       }
-      for (final JournalEntry entry in trip.journal.where((j) => j.dayIndex == day)) {
-        text.writeln('  记忆 · ${entry.title ?? '随手记'}：${entry.text}');
+      for (final JournalEntry entry in trip.journal.where(
+        (j) => j.dayIndex == day,
+      )) {
+        text.writeln(
+          '  ${l10n.tripShareJournalEntry(entry.title ?? l10n.tripShareQuickNote, entry.text)}',
+        );
       }
-      for (final MediaReference media in trip.media.where((m) => m.dayIndex == day)) {
-        text.writeln('  媒体 · ${media.caption ?? media.uri}');
+      for (final MediaReference media in trip.media.where(
+        (m) => m.dayIndex == day,
+      )) {
+        text.writeln(
+          '  ${l10n.tripShareMediaEntry(media.caption ?? media.uri)}',
+        );
       }
     }
     return text.toString().trim();
@@ -185,6 +253,7 @@ class TripShareService {
 
   static String encodeBundle(
     Trip trip, {
+    List<TripPlace> places = const <TripPlace>[],
     bool includeSensitive = false,
     bool pretty = true,
   }) {
@@ -196,6 +265,7 @@ class TripShareService {
     }
     return TripShareBundle(
       trip: exported,
+      places: places.map((TripPlace place) => place.copy()).toList(),
       statistics: statistics(exported),
       exportedAt: DateTime.now(),
       includesSensitive: includeSensitive,
@@ -210,11 +280,19 @@ class TripShareService {
     return TripShareBundle.fromJson(decoded);
   }
 
-  static String tripDate(Trip trip) => '${_date(trip.startDate)} - ${_date(trip.endDate)}';
+  static String tripDate(Trip trip, {String localeName = 'zh_CN'}) {
+    final intl.DateFormat dateFormat = intl.DateFormat.yMd(localeName);
+    return '${dateFormat.format(trip.startDate)} - '
+        '${dateFormat.format(trip.endDate)}';
+  }
 
-  static String _date(DateTime date) => '${date.year}/${date.month}/${date.day}';
-
-  static String _money(Map<String, double> values) => values.entries
-      .map((entry) => '${entry.key} ${entry.value.toStringAsFixed(2)}')
-      .join('、');
+  static String _money(Map<String, double> values, AppLocalizations l10n) {
+    final List<String> amounts = values.entries.map((entry) {
+      return intl.NumberFormat.currency(
+        locale: l10n.localeName,
+        name: entry.key,
+      ).format(entry.value);
+    }).toList();
+    return amounts.join(l10n.localeName.startsWith('zh') ? '、' : ', ');
+  }
 }

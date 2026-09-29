@@ -4,16 +4,33 @@ import 'trip_planner_service.dart';
 
 enum TripInsightSeverity { info, warning, urgent }
 
+enum TripInsightType {
+  timeConflicts,
+  noTimeConflicts,
+  budgetExceeded,
+  budgetNearLimit,
+  unpackedItems,
+  unfinishedPreparation,
+  busyDay,
+  flexibleItinerary,
+}
+
 class TripInsight {
   const TripInsight({
-    required this.title,
-    required this.detail,
+    required this.type,
     required this.severity,
+    this.count = 0,
+    this.day = 0,
+    this.spentAmount = 0,
+    this.budgetAmount = 0,
   });
 
-  final String title;
-  final String detail;
+  final TripInsightType type;
   final TripInsightSeverity severity;
+  final int count;
+  final int day;
+  final double spentAmount;
+  final double budgetAmount;
 }
 
 /// 基于本地数据的确定性旅行分析,不调用模型和外部服务。
@@ -28,16 +45,15 @@ class TripIntelligenceService {
     if (conflicts.isNotEmpty) {
       result.add(
         TripInsight(
-          title: '有 ${conflicts.length} 处时间冲突',
-          detail: conflicts.map((TripConflict item) => item.message).join('；'),
+          type: TripInsightType.timeConflicts,
           severity: TripInsightSeverity.warning,
+          count: conflicts.length,
         ),
       );
     } else {
       result.add(
         const TripInsight(
-          title: '时间安排没有发现重叠',
-          detail: '已按同一天内的 HH:mm 时间检查相邻活动。',
+          type: TripInsightType.noTimeConflicts,
           severity: TripInsightSeverity.info,
         ),
       );
@@ -51,31 +67,33 @@ class TripIntelligenceService {
       if (ratio >= 1) {
         result.add(
           TripInsight(
-            title: '预算已超出',
-            detail:
-                'CNY 已记录 ¥${cnySpent.toStringAsFixed(2)}，预算为 ¥${trip.budget!.toStringAsFixed(2)}。其他币种未换算，避免误加。',
+            type: TripInsightType.budgetExceeded,
             severity: TripInsightSeverity.urgent,
+            spentAmount: cnySpent,
+            budgetAmount: trip.budget!,
           ),
         );
       } else if (ratio >= .8) {
         result.add(
           TripInsight(
-            title: '预算接近上限',
-            detail:
-                'CNY 已使用 ${(ratio * 100).round()}%，建议为交通和返程保留余量。',
+            type: TripInsightType.budgetNearLimit,
             severity: TripInsightSeverity.warning,
+            spentAmount: cnySpent,
+            budgetAmount: trip.budget!,
           ),
         );
       }
     }
 
-    final int unpacked = trip.packing.where((PackItem item) => !item.done).length;
+    final int unpacked = trip.packing
+        .where((PackItem item) => !item.done)
+        .length;
     if (unpacked > 0) {
       result.add(
         TripInsight(
-          title: '还有 $unpacked 件行李未确认',
-          detail: '出发前逐项勾选，能减少遗漏证件和常用物品的风险。',
+          type: TripInsightType.unpackedItems,
           severity: TripInsightSeverity.warning,
+          count: unpacked,
         ),
       );
     }
@@ -86,9 +104,9 @@ class TripIntelligenceService {
     if (undoneMilestones > 0) {
       result.add(
         TripInsight(
-          title: '有 $undoneMilestones 项出发准备未完成',
-          detail: '优先处理截止日期更近的证件、签证、保险和支付事项。',
+          type: TripInsightType.unfinishedPreparation,
           severity: TripInsightSeverity.warning,
+          count: undoneMilestones,
         ),
       );
     }
@@ -97,16 +115,16 @@ class TripIntelligenceService {
     if (busiestDay >= 5) {
       result.add(
         TripInsight(
-          title: '第 ${_busiestDayIndex(trip) + 1} 天安排较满',
-          detail: '当天有 $busiestDay 项活动，可考虑舒适节奏，把部分活动分散到有空档的日期。',
+          type: TripInsightType.busyDay,
           severity: TripInsightSeverity.warning,
+          count: busiestDay,
+          day: _busiestDayIndex(trip) + 1,
         ),
       );
     } else if (trip.activities.isNotEmpty && busiestDay <= 2) {
       result.add(
         const TripInsight(
-          title: '行程留有弹性',
-          detail: '每天安排不超过 2 项，可以保留临时探索和休息时间。',
+          type: TripInsightType.flexibleItinerary,
           severity: TripInsightSeverity.info,
         ),
       );

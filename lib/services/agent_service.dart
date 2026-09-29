@@ -1,14 +1,16 @@
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 
 import '../data/app_repository.dart';
 import '../data/seed_data.dart';
+import '../l10n/app_localizations.dart';
+import '../l10n/trip_insight_messages.dart';
 import '../models/models.dart';
 import 'trip_intelligence_service.dart';
 
 /// 智能体回复中可以由用户一键执行的动作。
 class AgentAction {
   const AgentAction.createTrip({
-    required this.label,
     required this.destinationId,
     this.days,
     this.compact = false,
@@ -17,17 +19,14 @@ class AgentAction {
        template = null,
        comfortable = false;
 
-  const AgentAction.addPacking({
-    required this.label,
-    required this.tripId,
-    this.template,
-  }) : kind = AgentActionKind.addPacking,
-       destinationId = null,
-       days = null,
-       compact = false,
-       comfortable = false;
+  const AgentAction.addPacking({required this.tripId, this.template})
+    : kind = AgentActionKind.addPacking,
+      destinationId = null,
+      days = null,
+      compact = false,
+      comfortable = false;
 
-  const AgentAction.openTrip({required this.label, required this.tripId})
+  const AgentAction.openTrip({required this.tripId})
     : kind = AgentActionKind.openTrip,
       destinationId = null,
       days = null,
@@ -35,28 +34,22 @@ class AgentAction {
       template = null,
       comfortable = false;
 
-  const AgentAction.generatePreparation({
-    required this.label,
-    required this.tripId,
-  }) : kind = AgentActionKind.generatePreparation,
-       destinationId = null,
-       days = null,
-       compact = false,
-       template = null,
-       comfortable = false;
+  const AgentAction.generatePreparation({required this.tripId})
+    : kind = AgentActionKind.generatePreparation,
+      destinationId = null,
+      days = null,
+      compact = false,
+      template = null,
+      comfortable = false;
 
-  const AgentAction.applyPace({
-    required this.label,
-    required this.tripId,
-    required this.comfortable,
-  }) : kind = AgentActionKind.applyPace,
-       destinationId = null,
-       days = null,
-       compact = false,
-       template = null;
+  const AgentAction.applyPace({required this.tripId, required this.comfortable})
+    : kind = AgentActionKind.applyPace,
+      destinationId = null,
+      days = null,
+      compact = false,
+      template = null;
 
   final AgentActionKind kind;
-  final String label;
   final String? destinationId;
   final String? tripId;
   final int? days;
@@ -128,14 +121,19 @@ class AgentService {
 
 /// 本地对话大脑:意图识别 + 基于目的地库的内容生成。
 class AgentBrain {
-  AgentBrain(this._repo);
+  AgentBrain(this._repo, {AppLocalizations? l10n})
+    : _l10n = l10n ?? lookupAppLocalizations(const Locale('zh', 'CN'));
 
   final AppRepository _repo;
+  final AppLocalizations _l10n;
 
   AgentReply think(String input) {
     final String text = input.trim();
     if (text.isEmpty) {
-      return const AgentReply(text: '告诉我目的地或天数,我来帮你安排。', source: '本地智能体');
+      return AgentReply(
+        text: _l10n.agentEmptyPromptReply,
+        source: 'localAssistant',
+      );
     }
 
     final Destination? dest = _matchDestination(text);
@@ -143,18 +141,44 @@ class AgentBrain {
     final bool compact = _isCompact(text);
     final bool relaxed = _isRelaxed(text);
 
-    if (_containsAny(text, const ['行李', '清单', '带什么', '收拾'])) {
+    if (_containsAny(text.toLowerCase(), const [
+      '行李',
+      '清单',
+      '带什么',
+      '收拾',
+      'packing',
+      'pack',
+      'luggage',
+    ])) {
       return _packingReply(dest, text);
     }
-    if (_containsAny(text, const ['天气', '季节', '什么时候去', '几月'])) {
+    if (_containsAny(text.toLowerCase(), const [
+      '天气',
+      '季节',
+      '什么时候去',
+      '几月',
+      'season',
+      'best time',
+      'when to visit',
+      'weather',
+    ])) {
       return _seasonReply(dest);
     }
-    if (_containsAny(text, const ['推荐', '去哪', '哪里好', '目的地'])) {
+    if (_containsAny(text.toLowerCase(), const [
+      '推荐',
+      '去哪',
+      '哪里好',
+      '目的地',
+      'recommend',
+      'suggest',
+      'destination',
+      'where to go',
+    ])) {
       return _recommendReply(text);
     }
     final Trip? targetTrip = _matchTrip(text);
     if (targetTrip != null &&
-        _containsAny(text, const [
+        _containsAny(text.toLowerCase(), const [
           '冲突',
           '预算',
           '超支',
@@ -164,6 +188,13 @@ class AgentBrain {
           '压缩',
           '安排',
           '风险',
+          'conflict',
+          'budget',
+          'over budget',
+          'preparation',
+          'pace',
+          'schedule',
+          'itinerary',
         ])) {
       return _tripInsightReply(targetTrip, text);
     }
@@ -181,29 +212,30 @@ class AgentBrain {
   }) {
     final int dayCount = days ?? dest.suggestedDays;
     final bool useCompact = compact || relaxed;
-    final String rhythmLabel = useCompact ? '舒适慢逛' : '紧凑打卡';
+    final String rhythmLabel = useCompact
+        ? _l10n.agentActionComfortablePace
+        : _l10n.agentActionCompactPace;
     final StringBuffer buffer = StringBuffer()
-      ..writeln('好嘞,给你排一版${dest.name}$dayCount日行程($rhythmLabel):')
+      ..writeln(_l10n.agentPlanIntro(dest.name, dayCount, rhythmLabel))
       ..writeln();
     final List<List<String>> plan = dest.dailyPlan;
     for (int day = 0; day < dayCount; day++) {
       List<String> spots = day < plan.length
           ? List<String>.of(plan[day])
-          : <String>['自由活动', '周边探索'];
+          : <String>[_l10n.agentPlanFreeActivity, _l10n.agentPlanNearbyExplore];
       if (useCompact) {
-        spots = spots.take(2).toList()..add('自由活动 · 随心逛');
+        spots = spots.take(2).toList()..add(_l10n.agentPlanRelaxedWalk);
       }
-      buffer.writeln('第${day + 1}天:${spots.join(' → ')}');
+      buffer.writeln(_l10n.agentPlanDay(day + 1, spots.join(' → ')));
     }
     buffer
       ..writeln()
-      ..write('${dest.name}适合${dest.bestSeason}出行,点下方按钮即可把行程存入“我的行程”。');
+      ..write(_l10n.agentPlanFooter(dest.name, dest.bestSeason));
     return AgentReply(
       text: buffer.toString(),
-      source: '本地行程引擎',
+      source: 'localItineraryEngine',
       actions: <AgentAction>[
         AgentAction.createTrip(
-          label: '生成${dest.name}$dayCount日行程($rhythmLabel)',
           destinationId: dest.id,
           days: dayCount,
           compact: useCompact,
@@ -216,69 +248,74 @@ class AgentBrain {
     final String template = _matchPackingTemplate(input);
     final Trip? nextTrip = dest == null ? _repo.nextUpcomingTrip : null;
     final String target =
-        dest?.name ?? (nextTrip != null ? '「${nextTrip.title}」' : '下一次旅行');
+        dest?.name ?? (nextTrip?.title ?? _l10n.agentUpcomingTripTarget);
+    final String templateLabel = _packingTemplateLabel(template);
     final List<String> items =
         kPackingTemplates[template] ??
         kPackingTemplates[kDefaultPackingTemplate]!;
     final StringBuffer buffer = StringBuffer()
-      ..writeln('给你一份“$template”行李清单(按 $target 准备):')
+      ..writeln(_l10n.agentPackingIntro(templateLabel, target))
       ..writeln();
     for (int i = 0; i < items.length; i++) {
       buffer.writeln('${i + 1}. ${items[i]}');
     }
     buffer
       ..writeln()
-      ..write('想要别的组合,直接说“海岛清单”“徒步清单”“冬季清单”。');
+      ..write(_l10n.agentPackingAlternatives);
     final List<AgentAction> actions = <AgentAction>[];
     if (nextTrip != null) {
       actions.add(
-        AgentAction.addPacking(
-          label: '把“$template”清单填入「${nextTrip.title}」',
-          tripId: nextTrip.id,
-          template: template,
-        ),
+        AgentAction.addPacking(tripId: nextTrip.id, template: template),
       );
     }
     return AgentReply(
       text: buffer.toString(),
-      source: '本地清单引擎',
+      source: 'localPackingEngine',
       actions: actions,
     );
   }
 
   AgentReply _seasonReply(Destination? dest) {
     if (dest == null) {
-      final StringBuffer buffer = StringBuffer()..writeln('想查哪个目的地?我这有:');
+      final StringBuffer buffer = StringBuffer()
+        ..writeln(_l10n.agentAskDestination);
       for (final Destination d in _repo.destinations) {
-        buffer.writeln('· ${d.name}(${d.bestSeason})');
+        buffer.writeln(
+          '· ${_l10n.agentDestinationSeasonItem(d.name, d.bestSeason)}',
+        );
       }
-      return AgentReply(text: buffer.toString(), source: '目的地库');
+      return AgentReply(text: buffer.toString(), source: 'destinationCatalog');
     }
     return AgentReply(
       text:
-          '${dest.name}的最佳出行时间是${dest.bestSeason}。'
-          '高峰期住宿建议提前 1-2 个月预订,价格也更友好。',
-      source: '目的地库',
-      actions: <AgentAction>[
-        AgentAction.createTrip(
-          label: '按最佳季节生成${dest.name}行程',
-          destinationId: dest.id,
-        ),
-      ],
+          '${_l10n.agentSeasonReply(dest.name, dest.bestSeason)}\n'
+          '${_l10n.agentSeasonBookingTip}',
+      source: 'destinationCatalog',
+      actions: <AgentAction>[AgentAction.createTrip(destinationId: dest.id)],
     );
   }
 
   AgentReply _recommendReply(String text) {
     final List<Destination> pool = List<Destination>.of(_repo.destinations);
-    final String season = text.contains('冬')
+    final String input = text.toLowerCase();
+    final String season = input.contains('冬') || input.contains('winter')
         ? '冬'
-        : text.contains('夏')
+        : input.contains('夏') || input.contains('summer')
         ? '夏'
-        : text.contains('春')
+        : input.contains('春') || input.contains('spring')
         ? '春'
-        : text.contains('秋')
+        : input.contains('秋') ||
+              input.contains('autumn') ||
+              input.contains('fall')
         ? '秋'
         : '';
+    final String seasonLabel = switch (season) {
+      '冬' => _l10n.agentSeasonWinter,
+      '夏' => _l10n.agentSeasonSummer,
+      '春' => _l10n.agentSeasonSpring,
+      '秋' => _l10n.agentSeasonAutumn,
+      _ => '',
+    };
     final List<Destination> picks = <Destination>[];
     for (final Destination d in pool) {
       if (picks.length >= 3) break;
@@ -287,109 +324,163 @@ class AgentBrain {
       }
     }
     final StringBuffer buffer = StringBuffer()
-      ..writeln(season.isEmpty ? '这三个方向最近很合适:' : '$season季推荐这三个:');
+      ..writeln(
+        season.isEmpty
+            ? _l10n.agentRecommendationsRecent
+            : _l10n.agentRecommendationsSeason(seasonLabel),
+      );
     for (final Destination d in picks) {
-      buffer.writeln('· ${d.name} — ${d.tags.take(3).join(' / ')}');
+      buffer.writeln(
+        '· ${_l10n.agentDestinationTagItem(d.name, d.tags.take(3).join(' / '))}',
+      );
     }
-    buffer.write('想细看哪个,直接说名字,我来排行程。');
-    return AgentReply(text: buffer.toString(), source: '目的地库');
+    buffer.write(_l10n.agentRecommendationsFooter);
+    return AgentReply(text: buffer.toString(), source: 'destinationCatalog');
   }
 
   AgentReply _helpReply() {
+    final String joiner = _l10n.localeName.startsWith('en') ? ', ' : '、';
     final StringBuffer buffer = StringBuffer()
-      ..writeln('我可以帮你:')
-      ..writeln('· 规划行程 — 比如“规划京都4天”,还能说“舒适一点”或“特种兵节奏”')
-      ..writeln('· 行李清单 — 比如“海岛清单”“大理5天要带什么”')
-      ..writeln('· 出行季节 — 比如“几月去冰岛好”')
-      ..writeln('· 找目的地 — 比如“推荐适合秋天的地方”')
-      ..writeln('· 检查行程 — 比如“检查我的行程冲突”或“给我舒适节奏”')
+      ..writeln(_l10n.agentHelpTitle)
+      ..writeln(_l10n.agentHelpPlan(_l10n.agentPromptKyoto))
+      ..writeln(_l10n.agentHelpPacking(_l10n.agentPromptDaliPacking))
+      ..writeln(_l10n.agentHelpSeason(_l10n.agentPromptIcelandSeason))
+      ..writeln(
+        _l10n.agentHelpDestinations(_l10n.agentPromptAutumnDestinations),
+      )
+      ..writeln(_l10n.agentHelpTripReview)
       ..writeln()
-      ..write('目前我的目的地库有:${_repo.destinations.map((d) => d.name).join('、')}。');
-    return AgentReply(text: buffer.toString(), source: '本地智能体');
+      ..write(
+        _l10n.agentHelpDestinationList(
+          _repo.destinations.map((d) => d.name).join(joiner),
+        ),
+      );
+    return AgentReply(text: buffer.toString(), source: 'localAssistant');
   }
 
   AgentReply _tripInsightReply(Trip trip, String input) {
     final List<TripInsight> insights = TripIntelligenceService.analyze(trip);
     final StringBuffer buffer = StringBuffer()
-      ..writeln('我检查了「${trip.title}」的本地数据:')
+      ..writeln(_l10n.agentTripInsightIntro(trip.title))
       ..writeln();
     for (final TripInsight insight in insights) {
-      buffer.writeln('· ${insight.title}: ${insight.detail}');
+      final (String title, String detail) = localizeTripInsight(
+        _l10n,
+        trip,
+        insight,
+      );
+      buffer.writeln('· $title: $detail');
     }
     final List<AgentAction> actions = <AgentAction>[];
-    if (trip.milestones.isEmpty || input.contains('准备')) {
-      actions.add(
-        AgentAction.generatePreparation(
-          label: '生成出发准备清单',
-          tripId: trip.id,
-        ),
-      );
+    final String normalizedInput = input.toLowerCase();
+    if (trip.milestones.isEmpty ||
+        _containsAny(normalizedInput, const [
+          '准备',
+          'preparation',
+          'checklist',
+        ])) {
+      actions.add(AgentAction.generatePreparation(tripId: trip.id));
     }
-    if (_containsAny(input, const ['舒适', '慢', '轻松'])) {
-      actions.add(
-        AgentAction.applyPace(
-          label: '按舒适节奏重新分配活动',
-          tripId: trip.id,
-          comfortable: true,
-        ),
-      );
-    } else if (_containsAny(input, const ['压缩', '紧凑', '特种兵'])) {
-      actions.add(
-        AgentAction.applyPace(
-          label: '按紧凑节奏重新分配活动',
-          tripId: trip.id,
-          comfortable: false,
-        ),
-      );
+    if (_isRelaxed(input)) {
+      actions.add(AgentAction.applyPace(tripId: trip.id, comfortable: true));
+    } else if (_isCompact(input)) {
+      actions.add(AgentAction.applyPace(tripId: trip.id, comfortable: false));
     }
     if (!actions.any(
       (AgentAction action) => action.kind == AgentActionKind.openTrip,
     )) {
-      actions.add(AgentAction.openTrip(label: '打开行程详情', tripId: trip.id));
+      actions.add(AgentAction.openTrip(tripId: trip.id));
     }
     return AgentReply(
       text: buffer.toString().trim(),
-      source: '本地行程分析',
+      source: 'localTripAnalysis',
       actions: actions,
     );
   }
 
-  bool _isCompact(String text) =>
-      _containsAny(text, const ['特种兵', '紧凑', '暴走', '多逛', '满档']);
+  bool _isCompact(String text) => _containsAny(text.toLowerCase(), const [
+    '特种兵',
+    '紧凑',
+    '暴走',
+    '多逛',
+    '满档',
+    'compact',
+    'packed',
+    'busy',
+  ]);
 
-  bool _isRelaxed(String text) =>
-      _containsAny(text, const ['舒适', '慢', '休闲', '轻松', '佛系', '躺']);
+  bool _isRelaxed(String text) => _containsAny(text.toLowerCase(), const [
+    '舒适',
+    '慢',
+    '休闲',
+    '轻松',
+    '佛系',
+    '躺',
+    'relaxed',
+    'comfortable',
+    'easy',
+  ]);
 
   String _matchPackingTemplate(String text) {
     for (final String name in kPackingTemplates.keys) {
       if (name == kDefaultPackingTemplate) continue;
       if (text.contains(name)) return name;
     }
-    if (_containsAny(text, const ['海边', '海岛', '潜水', '沙滩'])) return '海岛';
-    if (_containsAny(text, const ['徒步', '登山', '爬山'])) return '徒步';
-    if (_containsAny(text, const ['滑雪', '雪', '冬'])) return '冬季';
+    final String input = text.toLowerCase();
+    if (_containsAny(input, const [
+      '海边',
+      '海岛',
+      '潜水',
+      '沙滩',
+      'beach',
+      'island',
+      'snorkel',
+    ])) {
+      return '海岛';
+    }
+    if (_containsAny(input, const ['徒步', '登山', '爬山', 'hiking', 'hike'])) {
+      return '徒步';
+    }
+    if (_containsAny(input, const ['滑雪', '雪', '冬', 'ski', 'winter'])) {
+      return '冬季';
+    }
+    if (_containsAny(input, const ['城市漫步', 'city walk', 'urban walk'])) {
+      return '城市漫步';
+    }
     return kDefaultPackingTemplate;
   }
 
+  String _packingTemplateLabel(String template) => switch (template) {
+    '海岛' => _l10n.agentPackingTemplateIsland,
+    '城市漫步' => _l10n.agentPackingTemplateCityWalk,
+    '徒步' => _l10n.agentPackingTemplateHiking,
+    '冬季' => _l10n.agentPackingTemplateWinter,
+    _ => _l10n.agentPackingTemplateGeneral,
+  };
+
   Destination? _matchDestination(String text) {
     for (final Destination d in _repo.destinations) {
-      if (text.contains(d.name)) return d;
+      if (text.toLowerCase().contains(d.name.toLowerCase())) return d;
     }
     // “冰岛环岛”这类条目支持只打地区名。
     for (final Destination d in _repo.destinations) {
       final String shortName = d.name.replaceAll('环岛', '');
-      if (shortName.isNotEmpty && text.contains(shortName)) return d;
+      if (shortName.isNotEmpty &&
+          text.toLowerCase().contains(shortName.toLowerCase())) {
+        return d;
+      }
     }
     return null;
   }
 
   Trip? _matchTrip(String text) {
     for (final Trip trip in _repo.trips) {
-      if (text.contains(trip.title) || text.contains(trip.destination)) {
+      if (text.toLowerCase().contains(trip.title.toLowerCase()) ||
+          text.toLowerCase().contains(trip.destination.toLowerCase())) {
         return trip;
       }
     }
-    if (_containsAny(text, const [
+    if (_containsAny(text.toLowerCase(), const [
       '我的行程',
       '当前行程',
       '下一次',
@@ -398,6 +489,15 @@ class AgentBrain {
       '预算',
       '冲突',
       '节奏',
+      'my trip',
+      'current trip',
+      'next trip',
+      'trip',
+      'preparation',
+      'budget',
+      'conflict',
+      'pace',
+      'schedule',
     ])) {
       return _repo.nextUpcomingTrip;
     }
@@ -409,6 +509,12 @@ class AgentBrain {
     final RegExpMatch? m = arabic.firstMatch(text);
     if (m != null) {
       final int days = int.parse(m.group(1)!);
+      if (days >= 1 && days <= 30) return days;
+    }
+    final RegExp englishDays = RegExp(r'(\d+)\s*days?', caseSensitive: false);
+    final RegExpMatch? englishMatch = englishDays.firstMatch(text);
+    if (englishMatch != null) {
+      final int days = int.parse(englishMatch.group(1)!);
       if (days >= 1 && days <= 30) return days;
     }
     const Map<String, int> cn = <String, int>{

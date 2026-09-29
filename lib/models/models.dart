@@ -81,6 +81,31 @@ class ExpenseAllocation {
   );
 }
 
+class ExpensePayment {
+  const ExpensePayment({required this.member, required this.amountCents});
+
+  final String member;
+  final int amountCents;
+
+  Map<String, dynamic> toJson() => {
+    'member': member,
+    'amountCents': amountCents,
+  };
+
+  factory ExpensePayment.fromJson(Map<String, dynamic> json) {
+    final num amountCents = json['amountCents'] as num;
+    if (!amountCents.isFinite || amountCents != amountCents.round()) {
+      throw const FormatException(
+        'Expense payment amount must be integer cents',
+      );
+    }
+    return ExpensePayment(
+      member: json['member'] as String,
+      amountCents: amountCents.toInt(),
+    );
+  }
+}
+
 class Settlement {
   Settlement({
     required this.id,
@@ -236,25 +261,37 @@ class Expense {
     required this.amount,
     required this.category,
     this.currency = 'CNY',
-    this.payer,
+    String? payer,
     this.transactionAt,
     this.transactionNumber,
     this.merchantOrderNumber,
     this.receiptPhotoPath,
+    List<ExpensePayment>? payments,
     List<ExpenseAllocation> allocations = const [],
-  }) : allocations = List<ExpenseAllocation>.of(allocations);
+  }) : payments = List<ExpensePayment>.of(
+         payments ??
+             <ExpensePayment>[
+               ExpensePayment(
+                 member: payer?.trim().isNotEmpty == true ? payer!.trim() : '我',
+                 amountCents: (amount * 100).round(),
+               ),
+             ],
+       ),
+       allocations = List<ExpenseAllocation>.of(allocations);
 
   String id;
   String title;
   double amount;
   ExpenseCategory category;
   String currency;
-  String? payer;
   DateTime? transactionAt;
   String? transactionNumber;
   String? merchantOrderNumber;
   String? receiptPhotoPath;
+  List<ExpensePayment> payments;
   List<ExpenseAllocation> allocations;
+
+  String? get payer => payments.length == 1 ? payments.single.member : null;
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -262,7 +299,10 @@ class Expense {
     'amount': amount,
     'category': category.name,
     'currency': currency,
-    if (payer != null) 'payer': payer,
+    if (payments.length == 1) 'payer': payments.single.member,
+    'payments': payments
+        .map((ExpensePayment payment) => payment.toJson())
+        .toList(),
     if (transactionAt != null)
       'transactionAt': transactionAt!.toIso8601String(),
     if (transactionNumber != null) 'transactionNumber': transactionNumber,
@@ -272,28 +312,52 @@ class Expense {
   };
 
   factory Expense.fromJson(Map<String, dynamic> json) {
-    final String payer = json['payer'] as String? ?? '我';
+    final String? storedPayer = json['payer'] as String?;
+    final String legacyPayer = storedPayer?.trim().isNotEmpty == true
+        ? storedPayer!.trim()
+        : '我';
+    final double amount = (json['amount'] as num).toDouble();
+    final bool hasPayments = json.containsKey('payments');
+    final List<ExpensePayment> payments = hasPayments
+        ? (json['payments'] as List<dynamic>)
+              .map(
+                (dynamic payment) =>
+                    ExpensePayment.fromJson(payment as Map<String, dynamic>),
+              )
+              .toList()
+        : <ExpensePayment>[
+            ExpensePayment(
+              member: legacyPayer,
+              amountCents: (amount * 100).round(),
+            ),
+          ];
+    final String? allocationLegacyPayer = payments.length == 1
+        ? payments.single.member
+        : null;
     return Expense(
       id: json['id'] as String,
       title: json['title'] as String,
-      amount: (json['amount'] as num).toDouble(),
+      amount: amount,
       category: ExpenseCategory.values.firstWhere(
         (ExpenseCategory c) => c.name == json['category'],
         orElse: () => ExpenseCategory.other,
       ),
       currency: json['currency'] as String? ?? 'CNY',
-      payer: json['payer'] as String?,
+      payer: allocationLegacyPayer,
       transactionAt: json['transactionAt'] == null
           ? null
           : DateTime.parse(json['transactionAt'] as String),
       transactionNumber: json['transactionNumber'] as String?,
       merchantOrderNumber: json['merchantOrderNumber'] as String?,
       receiptPhotoPath: json['receiptPhotoPath'] as String?,
+      payments: payments,
       allocations: (json['allocations'] as List<dynamic>? ?? [])
           .map(
             (dynamic allocation) => ExpenseAllocation.fromJson(
               allocation as Map<String, dynamic>,
-              legacySettled: (allocation['member'] as String) == payer,
+              legacySettled:
+                  allocationLegacyPayer != null &&
+                  (allocation['member'] as String) == allocationLegacyPayer,
             ),
           )
           .toList(),
@@ -308,15 +372,22 @@ class TicketInfo {
     this.currency = 'CNY',
     this.validFrom,
     this.validUntil,
+    this.reservationRequired = false,
+    int reservationAdvanceDays = 0,
     List<String> photoPaths = const <String>[],
     this.redemptionCode,
     this.attachmentUri,
-  }) : photoPaths = List<String>.of(photoPaths);
+  }) : reservationAdvanceDays = reservationRequired
+           ? reservationAdvanceDays
+           : 0,
+       photoPaths = List<String>.of(photoPaths);
 
   double? price;
   String currency;
   DateTime? validFrom;
   DateTime? validUntil;
+  bool reservationRequired;
+  int reservationAdvanceDays;
   List<String> photoPaths;
 
   // Retained for older local backups. New UI does not expose either field.
@@ -327,6 +398,8 @@ class TicketInfo {
       price == null &&
       validFrom == null &&
       validUntil == null &&
+      !reservationRequired &&
+      reservationAdvanceDays == 0 &&
       photoPaths.isEmpty &&
       (redemptionCode == null || redemptionCode!.trim().isEmpty) &&
       (attachmentUri == null || attachmentUri!.trim().isEmpty);
@@ -336,6 +409,8 @@ class TicketInfo {
     currency: currency,
     validFrom: validFrom,
     validUntil: validUntil,
+    reservationRequired: reservationRequired,
+    reservationAdvanceDays: reservationAdvanceDays,
     photoPaths: photoPaths,
     redemptionCode: redemptionCode,
     attachmentUri: attachmentUri,
@@ -346,6 +421,8 @@ class TicketInfo {
     'currency': currency,
     if (validFrom != null) 'validFrom': validFrom!.toIso8601String(),
     if (validUntil != null) 'validUntil': validUntil!.toIso8601String(),
+    'reservationRequired': reservationRequired,
+    'reservationAdvanceDays': reservationAdvanceDays,
     if (photoPaths.isNotEmpty) 'photoPaths': photoPaths,
     if (redemptionCode != null) 'redemptionCode': redemptionCode,
     if (attachmentUri != null) 'attachmentUri': attachmentUri,
@@ -360,6 +437,8 @@ class TicketInfo {
     validUntil: json['validUntil'] == null
         ? null
         : DateTime.parse(json['validUntil'] as String),
+    reservationRequired: json['reservationRequired'] as bool? ?? false,
+    reservationAdvanceDays: json['reservationAdvanceDays'] as int? ?? 0,
     photoPaths: (json['photoPaths'] as List<dynamic>? ?? const <dynamic>[])
         .whereType<String>()
         .toList(),
@@ -387,12 +466,15 @@ class Activity {
     this.vehicleNumber,
     this.departureTime,
     this.arrivalTime,
+    DateTime? departureDate,
+    DateTime? arrivalDate,
     this.address,
     this.checkInTime,
     this.checkOutTime,
     this.ticketInfo,
     this.done = false,
-  });
+  }) : departureDate = departureDate?.withoutTime(),
+       arrivalDate = arrivalDate?.withoutTime();
 
   String id;
   int dayIndex;
@@ -410,6 +492,8 @@ class Activity {
   String? vehicleNumber;
   String? departureTime;
   String? arrivalTime;
+  DateTime? departureDate;
+  DateTime? arrivalDate;
   String? address;
   String? checkInTime;
   String? checkOutTime;
@@ -433,10 +517,14 @@ class Activity {
     if (vehicleNumber != null) 'vehicleNumber': vehicleNumber,
     if (departureTime != null) 'departureTime': departureTime,
     if (arrivalTime != null) 'arrivalTime': arrivalTime,
+    if (departureDate != null)
+      'departureDate': departureDate!.withoutTime().toIso8601String(),
+    if (arrivalDate != null)
+      'arrivalDate': arrivalDate!.withoutTime().toIso8601String(),
     if (address != null) 'address': address,
     if (checkInTime != null) 'checkInTime': checkInTime,
     if (checkOutTime != null) 'checkOutTime': checkOutTime,
-    if (placeId == null && ticketInfo != null && !ticketInfo!.isEmpty)
+    if (ticketInfo != null && !ticketInfo!.isEmpty)
       'ticketInfo': ticketInfo!.toJson(),
     'done': done,
   };
@@ -461,6 +549,12 @@ class Activity {
     vehicleNumber: json['vehicleNumber'] as String?,
     departureTime: json['departureTime'] as String?,
     arrivalTime: json['arrivalTime'] as String?,
+    departureDate: json['departureDate'] == null
+        ? null
+        : DateTime.parse(json['departureDate'] as String),
+    arrivalDate: json['arrivalDate'] == null
+        ? null
+        : DateTime.parse(json['arrivalDate'] as String),
     address: json['address'] as String?,
     checkInTime: json['checkInTime'] as String?,
     checkOutTime: json['checkOutTime'] as String?,
@@ -471,7 +565,19 @@ class Activity {
   );
 }
 
-/// 行程内可复用的地点/景点实体。每日 Activity 只保存其 placeId 和当天安排。
+class TripPlaceCoordinates {
+  const TripPlaceCoordinates({
+    required this.longitude,
+    required this.latitude,
+    this.petalPoiId,
+  });
+
+  final double longitude;
+  final double latitude;
+  final String? petalPoiId;
+}
+
+/// 应用内共享地点。每日 Activity 通过 placeId 引用同一地点。
 class TripPlace {
   TripPlace({
     required this.id,
@@ -480,6 +586,9 @@ class TripPlace {
     this.locationTag,
     this.description,
     this.address,
+    this.longitude,
+    this.latitude,
+    this.petalPoiId,
     TicketInfo? ticketInfo,
   }) : ticketInfo = ticketInfo == null || ticketInfo.isEmpty
            ? null
@@ -491,7 +600,21 @@ class TripPlace {
   String? locationTag;
   String? description;
   String? address;
+  double? longitude;
+  double? latitude;
+  String? petalPoiId;
   TicketInfo? ticketInfo;
+
+  static bool supportsActivityType(ActivityType type) => switch (type) {
+    ActivityType.sightseeing ||
+    ActivityType.location ||
+    ActivityType.hotel ||
+    ActivityType.food ||
+    ActivityType.shopping => true,
+    ActivityType.transport || ActivityType.free => false,
+  };
+
+  bool get hasCoordinates => longitude != null && latitude != null;
 
   TripPlace copy() => TripPlace(
     id: id,
@@ -500,8 +623,17 @@ class TripPlace {
     locationTag: locationTag,
     description: description,
     address: address,
+    longitude: longitude,
+    latitude: latitude,
+    petalPoiId: petalPoiId,
     ticketInfo: ticketInfo,
   );
+
+  void updateCoordinates(TripPlaceCoordinates coordinates) {
+    longitude = coordinates.longitude;
+    latitude = coordinates.latitude;
+    petalPoiId = coordinates.petalPoiId;
+  }
 
   void updateFromActivity(Activity activity) {
     name = activity.title;
@@ -531,6 +663,9 @@ class TripPlace {
     if (locationTag != null) 'locationTag': locationTag,
     if (description != null) 'description': description,
     if (address != null) 'address': address,
+    if (hasCoordinates) 'longitude': longitude,
+    if (hasCoordinates) 'latitude': latitude,
+    if (hasCoordinates && petalPoiId != null) 'petalPoiId': petalPoiId,
     if (ticketInfo != null && !ticketInfo!.isEmpty)
       'ticketInfo': ticketInfo!.toJson(),
   };
@@ -540,10 +675,24 @@ class TripPlace {
       (ActivityType type) => type.name == json['type'],
       orElse: () => ActivityType.location,
     );
-    final ActivityType type = switch (parsedType) {
-      ActivityType.location || ActivityType.sightseeing => parsedType,
-      _ => ActivityType.location,
-    };
+    final ActivityType type = supportsActivityType(parsedType)
+        ? parsedType
+        : ActivityType.location;
+    final Object? rawLongitude = json['longitude'];
+    final Object? rawLatitude = json['latitude'];
+    final double? longitude = rawLongitude is num && rawLongitude.isFinite
+        ? rawLongitude.toDouble()
+        : null;
+    final double? latitude = rawLatitude is num && rawLatitude.isFinite
+        ? rawLatitude.toDouble()
+        : null;
+    final bool validCoordinates =
+        longitude != null &&
+        latitude != null &&
+        longitude >= -180 &&
+        longitude <= 180 &&
+        latitude >= -90 &&
+        latitude <= 90;
     return TripPlace(
       id: json['id'] as String,
       name: json['name'] as String,
@@ -551,6 +700,9 @@ class TripPlace {
       locationTag: json['locationTag'] as String?,
       description: json['description'] as String?,
       address: json['address'] as String?,
+      longitude: validCoordinates ? longitude : null,
+      latitude: validCoordinates ? latitude : null,
+      petalPoiId: validCoordinates ? json['petalPoiId'] as String? : null,
       ticketInfo: json['ticketInfo'] == null
           ? null
           : TicketInfo.fromJson(json['ticketInfo'] as Map<String, dynamic>),
@@ -745,7 +897,9 @@ class Trip {
     this.note = '',
     this.budget,
     List<Activity> activities = const [],
-    List<TripPlace> places = const [],
+    List<String> attractionPlaceIds = const [],
+    Map<int, List<String>> dayActivityOrder = const {},
+    List<TripPlace> legacyPlaces = const [],
     List<Todo> todos = const [],
     List<PackItem> packing = const [],
     List<Expense> expenses = const [],
@@ -759,7 +913,13 @@ class Trip {
     List<EmergencyContact> emergencyContacts = const [],
     List<String> members = const [],
   }) : activities = List<Activity>.of(activities),
-       places = List<TripPlace>.of(places),
+       attractionPlaceIds = List<String>.of(attractionPlaceIds),
+       dayActivityOrder = <int, List<String>>{
+         for (final MapEntry<int, List<String>> entry
+             in dayActivityOrder.entries)
+           entry.key: List<String>.of(entry.value),
+       },
+       legacyPlaces = List<TripPlace>.of(legacyPlaces),
        todos = List<Todo>.of(todos),
        packing = List<PackItem>.of(packing),
        expenses = List<Expense>.of(expenses),
@@ -771,9 +931,7 @@ class Trip {
        currencyRates = List<CurrencyRate>.of(currencyRates),
        documents = List<TravelDocument>.of(documents),
        emergencyContacts = List<EmergencyContact>.of(emergencyContacts),
-       members = List<String>.of(members) {
-    ensurePlaceCatalog();
-  }
+       members = List<String>.of(members);
 
   String id;
   String title;
@@ -783,7 +941,11 @@ class Trip {
   String note;
   double? budget;
   List<Activity> activities;
-  List<TripPlace> places;
+  final List<String> attractionPlaceIds;
+  final Map<int, List<String>> dayActivityOrder;
+
+  /// Temporary migration data from backups with a per-trip place catalogue.
+  final List<TripPlace> legacyPlaces;
   List<Todo> todos;
   List<PackItem> packing;
   List<Expense> expenses;
@@ -813,66 +975,6 @@ class Trip {
   List<Activity> activitiesOf(int dayIndex) =>
       activities.where((a) => a.dayIndex == dayIndex).toList();
 
-  TripPlace? placeById(String id) {
-    for (final TripPlace place in places) {
-      if (place.id == id) return place;
-    }
-    return null;
-  }
-
-  TripPlace? placeFor(Activity activity) {
-    final String? id = activity.placeId;
-    return id == null ? null : placeById(id);
-  }
-
-  /// Migrates legacy route entries without merging same-named places.
-  void ensurePlaceCatalog() {
-    final Map<String, TripPlace> uniquePlaces = <String, TripPlace>{};
-    for (final TripPlace place in places) {
-      if (place.id.trim().isNotEmpty) {
-        uniquePlaces.putIfAbsent(place.id, () => place);
-      }
-    }
-    places = uniquePlaces.values.toList();
-
-    for (int index = 0; index < activities.length; index++) {
-      final Activity activity = activities[index];
-      if (!_isPlaceType(activity.type)) continue;
-
-      String placeId = activity.placeId?.trim() ?? '';
-      if (placeId.isEmpty) {
-        placeId = activity.id.isEmpty
-            ? 'legacy-place-$index'
-            : 'place-${activity.id}';
-      }
-      TripPlace? place = placeById(placeId);
-      if (place == null) {
-        final String baseId = placeId;
-        int duplicate = 2;
-        while (placeById(placeId) != null) {
-          placeId = '$baseId-$duplicate';
-          duplicate++;
-        }
-        place = TripPlace.fromActivity(activity, id: placeId);
-        places.add(place);
-      } else if (place.ticketInfo == null && activity.ticketInfo != null) {
-        place.ticketInfo = activity.ticketInfo!.copy();
-      }
-      place.applyTo(activity);
-    }
-  }
-
-  void syncActivitiesFromPlaces() {
-    for (final Activity activity in activities) {
-      final String? id = activity.placeId;
-      if (id == null) continue;
-      placeById(id)?.applyTo(activity);
-    }
-  }
-
-  static bool _isPlaceType(ActivityType type) =>
-      type == ActivityType.location || type == ActivityType.sightseeing;
-
   int get doneActivityCount => activities.where((a) => a.done).length;
 
   double get spent => expenses.fold<double>(
@@ -891,7 +993,16 @@ class Trip {
     'note': note,
     'budget': budget,
     'activities': activities.map((a) => a.toJson()).toList(),
-    if (places.isNotEmpty) 'places': places.map((p) => p.toJson()).toList(),
+    if (attractionPlaceIds.isNotEmpty)
+      'attractionPlaceIds': List<String>.of(attractionPlaceIds),
+    if (dayActivityOrder.isNotEmpty)
+      'dayActivityOrder': <String, dynamic>{
+        for (final MapEntry<int, List<String>> entry
+            in dayActivityOrder.entries)
+          entry.key.toString(): List<String>.of(entry.value),
+      },
+    if (legacyPlaces.isNotEmpty)
+      'places': legacyPlaces.map((p) => p.toJson()).toList(),
     'todos': todos.map((t) => t.toJson()).toList(),
     'packing': packing.map((p) => p.toJson()).toList(),
     'expenses': expenses.map((e) => e.toJson()).toList(),
@@ -917,7 +1028,16 @@ class Trip {
     activities: (json['activities'] as List<dynamic>? ?? [])
         .map((a) => Activity.fromJson(a as Map<String, dynamic>))
         .toList(),
-    places: (json['places'] as List<dynamic>? ?? [])
+    attractionPlaceIds: (json['attractionPlaceIds'] as List<dynamic>? ?? [])
+        .cast<String>(),
+    dayActivityOrder: <int, List<String>>{
+      for (final MapEntry<String, dynamic> entry
+          in (json['dayActivityOrder'] as Map<String, dynamic>? ??
+                  const <String, dynamic>{})
+              .entries)
+        int.parse(entry.key): List<String>.from(entry.value as List<dynamic>),
+    },
+    legacyPlaces: (json['places'] as List<dynamic>? ?? [])
         .map((p) => TripPlace.fromJson(p as Map<String, dynamic>))
         .toList(),
     todos: (json['todos'] as List<dynamic>? ?? [])

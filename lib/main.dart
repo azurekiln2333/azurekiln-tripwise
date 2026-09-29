@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
-import 'pages/agent_page.dart';
+import 'l10n/app_localizations.dart';
 import 'pages/discover_page.dart';
 import 'pages/home_page.dart';
 import 'pages/profile_page.dart';
@@ -32,20 +32,45 @@ class _TripwiseAppState extends State<TripwiseApp> {
 
   @override
   Widget build(BuildContext context) {
-    const Color primary = Color(0xFF006A6A);
+    const Color primary = Color(0xFF2563EB);
     final ColorScheme scheme = ColorScheme.fromSeed(
       seedColor: primary,
       brightness: Brightness.light,
+      primary: primary,
     );
 
     return AppScope(
       repository: _repository,
       child: MaterialApp(
-        title: '行程有谱',
+        onGenerateTitle: (BuildContext context) =>
+            AppLocalizations.of(context).appTitle,
         debugShowCheckedModeBanner: false,
-        locale: const Locale('zh', 'CN'),
-        supportedLocales: const [Locale('zh', 'CN')],
-        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        localeListResolutionCallback:
+            (List<Locale>? locales, Iterable<Locale> supportedLocales) {
+              for (final Locale requestedLocale
+                  in locales ?? const <Locale>[]) {
+                for (final Locale supportedLocale in supportedLocales) {
+                  if (requestedLocale.languageCode ==
+                          supportedLocale.languageCode &&
+                      requestedLocale.countryCode ==
+                          supportedLocale.countryCode) {
+                    return supportedLocale;
+                  }
+                }
+                for (final Locale supportedLocale in supportedLocales) {
+                  if (requestedLocale.languageCode ==
+                      supportedLocale.languageCode) {
+                    return supportedLocale;
+                  }
+                }
+              }
+              return const Locale('zh', 'CN');
+            },
+        localizationsDelegates: <LocalizationsDelegate<dynamic>>[
+          AppLocalizations.delegate,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
         theme: ThemeData(
           useMaterial3: true,
           colorScheme: scheme,
@@ -93,33 +118,11 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> {
   int _selectedIndex = 0;
-
-  static const List<NavigationDestination> _destinations =
-      <NavigationDestination>[
-        NavigationDestination(
-          icon: Icon(Icons.home_outlined),
-          selectedIcon: Icon(Icons.home),
-          label: '首页',
-        ),
-        NavigationDestination(
-          icon: Icon(Icons.calendar_month_outlined),
-          selectedIcon: Icon(Icons.calendar_month),
-          label: '行程',
-        ),
-        NavigationDestination(
-          icon: Icon(Icons.explore_outlined),
-          selectedIcon: Icon(Icons.explore),
-          label: '发现',
-        ),
-        NavigationDestination(
-          icon: Icon(Icons.person_outline),
-          selectedIcon: Icon(Icons.person),
-          label: '我的',
-        ),
-      ];
+  bool _discoverVisited = false;
 
   @override
   Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     return Scaffold(
       body: SafeArea(
         bottom: false,
@@ -127,7 +130,6 @@ class _HomeShellState extends State<HomeShell> {
           index: _selectedIndex,
           children: [
             HomePage(
-              onOpenAgent: _openAgent,
               onOpenDiscover: () => _switchTab(2),
               onOpenTrips: () => _switchTab(1),
               onAction: (String message) => ScaffoldMessenger.of(context)
@@ -135,25 +137,42 @@ class _HomeShellState extends State<HomeShell> {
                 ..showSnackBar(SnackBar(content: Text(message))),
             ),
             const TripsPage(),
-            const DiscoverPage(),
+            _discoverVisited ? const DiscoverPage() : const SizedBox.shrink(),
             const ProfilePage(),
           ],
         ),
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedIndex,
-        onDestinationSelected: (int index) =>
-            setState(() => _selectedIndex = index),
-        destinations: _destinations,
+        onDestinationSelected: _switchTab,
+        destinations: <NavigationDestination>[
+          NavigationDestination(
+            icon: const Icon(Icons.home_outlined),
+            selectedIcon: const Icon(Icons.home),
+            label: l10n.homeTab,
+          ),
+          NavigationDestination(
+            icon: const Icon(Icons.calendar_month_outlined),
+            selectedIcon: const Icon(Icons.calendar_month),
+            label: l10n.tripsTab,
+          ),
+          NavigationDestination(
+            icon: const Icon(Icons.explore_outlined),
+            selectedIcon: const Icon(Icons.explore),
+            label: l10n.discoverTab,
+          ),
+          NavigationDestination(
+            icon: const Icon(Icons.person_outline),
+            selectedIcon: const Icon(Icons.person),
+            label: l10n.profileTab,
+          ),
+        ],
       ),
     );
   }
 
-  void _switchTab(int index) => setState(() => _selectedIndex = index);
-
-  void _openAgent() {
-    Navigator.of(
-      context,
-    ).push(MaterialPageRoute<void>(builder: (_) => const AgentPage()));
-  }
+  void _switchTab(int index) => setState(() {
+    _selectedIndex = index;
+    if (index == 2) _discoverVisited = true;
+  });
 }

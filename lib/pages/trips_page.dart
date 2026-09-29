@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:tripwise/l10n/app_localizations.dart';
 
 import '../models/models.dart';
 import '../services/trip_planner_service.dart';
 import '../widgets/app_scope.dart';
 import '../widgets/common.dart';
+import 'agent_page.dart';
 import 'trip_detail_page.dart';
 import 'trip_edit_page.dart';
+import 'trip_search_page.dart';
 
 enum _TripsView { list, calendar }
 
@@ -20,7 +23,68 @@ class TripsPage extends StatefulWidget {
 class _TripsPageState extends State<TripsPage> {
   _TripsView _view = _TripsView.list;
 
+  void _openSearch(String query) {
+    if (query.trim().isEmpty) return;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => TripSearchPage(query: query.trim()),
+      ),
+    );
+  }
+
+  Future<void> _openCreateSheet() async {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final bool? useAgent = await showModalBottomSheet<bool>(
+      context: context,
+      showDragHandle: true,
+      builder: (BuildContext sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.auto_awesome_outlined),
+              title: Text(l10n.tripsAiCreate),
+              onTap: () => Navigator.of(sheetContext).pop(true),
+            ),
+            ListTile(
+              leading: const Icon(Icons.edit_outlined),
+              title: Text(l10n.tripsManualCreate),
+              onTap: () => Navigator.of(sheetContext).pop(false),
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+    if (useAgent == null || !mounted) return;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => useAgent ? const AgentPage() : const TripEditPage(),
+      ),
+    );
+  }
+
+  Future<void> _deleteTrip(BuildContext context, Trip trip) async {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final bool confirmed = await confirmDialog(
+      context,
+      title: l10n.tripDetailDeleteTrip,
+      content: l10n.tripDetailDeleteConfirm(trip.title),
+    );
+    if (!confirmed || !context.mounted) return;
+    final bool saved = await AppScope.of(context).deleteTrip(trip.id);
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          saved ? l10n.tripsMovedToRecycleBin : l10n.tripsRecycleSaveFailed,
+        ),
+      ),
+    );
+  }
+
   Future<void> _openTemplateSheet(BuildContext context) async {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final AppRepository repo = AppScope.of(context);
     await showModalBottomSheet<void>(
       context: context,
@@ -32,12 +96,15 @@ class _TripsPageState extends State<TripsPage> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('行程模板', style: Theme.of(context).textTheme.titleLarge),
+              Text(
+                l10n.tripsTemplates,
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
               const SizedBox(height: 8),
               if (repo.templates.isEmpty)
-                const Padding(
+                Padding(
                   padding: EdgeInsets.symmetric(vertical: 20),
-                  child: Text('还没有模板，可在行程卡片菜单中保存。'),
+                  child: Text(l10n.tripsNoTemplates),
                 )
               else
                 ...repo.templates.map(
@@ -46,10 +113,13 @@ class _TripsPageState extends State<TripsPage> {
                     leading: const Icon(Icons.copy_all_outlined),
                     title: Text(template.name),
                     subtitle: Text(
-                      '${template.snapshot.destination} · ${template.snapshot.dayCount}天',
+                      l10n.tripsTemplateSubtitle(
+                        template.snapshot.destination,
+                        template.snapshot.dayCount,
+                      ),
                     ),
                     trailing: IconButton(
-                      tooltip: '删除模板',
+                      tooltip: l10n.tripsDeleteTemplate,
                       icon: const Icon(Icons.delete_outline),
                       onPressed: () {
                         repo.deleteTemplate(template.id);
@@ -79,10 +149,11 @@ class _TripsPageState extends State<TripsPage> {
   }
 
   Future<void> _saveTemplate(BuildContext context, Trip trip) async {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final String? name = await inputDialog(
       context,
-      title: '保存为模板',
-      hint: '例如:周末城市漫游',
+      title: l10n.tripsSaveAsTemplate,
+      hint: l10n.tripsTemplateNameHint,
       initialValue: trip.title,
     );
     if (name == null || !context.mounted) return;
@@ -90,9 +161,9 @@ class _TripsPageState extends State<TripsPage> {
       context,
     ).saveTripAsTemplate(trip.id, name: name);
     if (template != null && context.mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('已保存模板「${template.name}」')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l10n.tripsTemplateSaved(template.name))),
+      );
     }
   }
 
@@ -107,6 +178,7 @@ class _TripsPageState extends State<TripsPage> {
   @override
   Widget build(BuildContext context) {
     final AppRepository repo = AppScope.of(context);
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final List<Trip> upcoming = List<Trip>.of(repo.upcomingTrips)
       ..sort((Trip a, Trip b) => a.startDate.compareTo(b.startDate));
     final List<Trip> past = List<Trip>.of(repo.pastTrips)
@@ -125,15 +197,15 @@ class _TripsPageState extends State<TripsPage> {
                   SliverAppBar(
                     automaticallyImplyLeading: false,
                     floating: true,
-                    title: const Text('我的行程'),
+                    title: Text(l10n.tripsTitle),
                     actions: [
                       IconButton(
-                        tooltip: '行程模板',
+                        tooltip: l10n.tripsTemplates,
                         icon: const Icon(Icons.copy_all_outlined),
                         onPressed: () => _openTemplateSheet(context),
                       ),
                       IconButton(
-                        tooltip: '切换到日历',
+                        tooltip: l10n.tripsOpenCalendar,
                         icon: const Icon(Icons.calendar_month_outlined),
                         onPressed: () =>
                             setState(() => _view = _TripsView.calendar),
@@ -141,27 +213,36 @@ class _TripsPageState extends State<TripsPage> {
                       const SizedBox(width: 8),
                     ],
                   ),
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                      child: TextField(
+                        onSubmitted: _openSearch,
+                        textInputAction: TextInputAction.search,
+                        decoration: InputDecoration(
+                          hintText: l10n.homeSearchHint,
+                          prefixIcon: const Icon(Icons.search),
+                        ),
+                      ),
+                    ),
+                  ),
                   if (upcoming.isEmpty && past.isEmpty)
                     SliverFillRemaining(
                       hasScrollBody: false,
                       child: EmptyState(
                         icon: Icons.luggage_outlined,
-                        title: '还没有行程',
-                        message: '从一次说走就走的规划开始,或让智能体帮你生成行程。',
-                        actionLabel: '新建行程',
-                        onAction: () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => const TripEditPage(),
-                          ),
-                        ),
+                        title: l10n.tripsEmptyTitle,
+                        message: l10n.tripsEmptyMessage,
+                        actionLabel: l10n.tripsNewTrip,
+                        onAction: _openCreateSheet,
                       ),
                     )
                   else ...[
                     if (upcoming.isNotEmpty) ...[
-                      const SliverToBoxAdapter(
+                      SliverToBoxAdapter(
                         child: Padding(
                           padding: EdgeInsets.fromLTRB(20, 14, 20, 10),
-                          child: SectionHeading(title: '即将出发'),
+                          child: SectionHeading(title: l10n.tripsUpcoming),
                         ),
                       ),
                       SliverPadding(
@@ -172,6 +253,7 @@ class _TripsPageState extends State<TripsPage> {
                               trip: upcoming[index],
                               onSaveTemplate: _saveTemplate,
                               onDuplicate: _duplicateTrip,
+                              onDelete: _deleteTrip,
                             ),
                             childCount: upcoming.length,
                           ),
@@ -179,10 +261,10 @@ class _TripsPageState extends State<TripsPage> {
                       ),
                     ],
                     if (past.isNotEmpty) ...[
-                      const SliverToBoxAdapter(
+                      SliverToBoxAdapter(
                         child: Padding(
                           padding: EdgeInsets.fromLTRB(20, 14, 20, 10),
-                          child: SectionHeading(title: '历史行程'),
+                          child: SectionHeading(title: l10n.tripsHistory),
                         ),
                       ),
                       SliverPadding(
@@ -193,6 +275,7 @@ class _TripsPageState extends State<TripsPage> {
                               trip: past[index],
                               onSaveTemplate: _saveTemplate,
                               onDuplicate: _duplicateTrip,
+                              onDelete: _deleteTrip,
                             ),
                             childCount: past.length,
                           ),
@@ -204,10 +287,8 @@ class _TripsPageState extends State<TripsPage> {
               ),
       ),
       floatingActionButton: FloatingActionButton(
-        tooltip: '新建行程',
-        onPressed: () => Navigator.of(
-          context,
-        ).push(MaterialPageRoute<void>(builder: (_) => const TripEditPage())),
+        tooltip: l10n.tripsNewTrip,
+        onPressed: _openCreateSheet,
         child: const Icon(Icons.add),
       ),
     );
@@ -219,14 +300,17 @@ class _TripCard extends StatelessWidget {
     required this.trip,
     required this.onSaveTemplate,
     required this.onDuplicate,
+    required this.onDelete,
   });
 
   final Trip trip;
   final Future<void> Function(BuildContext, Trip) onSaveTemplate;
   final void Function(BuildContext, Trip) onDuplicate;
+  final Future<void> Function(BuildContext, Trip) onDelete;
 
   @override
   Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final ColorScheme colors = Theme.of(context).colorScheme;
     final TextTheme text = Theme.of(context).textTheme;
     final bool past = trip.endDate.isBefore(DateTime.now());
@@ -263,7 +347,7 @@ class _TripCard extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    countdownLabel(trip),
+                    countdownLabel(trip, l10n),
                     style: text.labelSmall?.copyWith(
                       color: past
                           ? colors.onSurfaceVariant
@@ -272,22 +356,28 @@ class _TripCard extends StatelessWidget {
                     ),
                   ),
                   PopupMenuButton<String>(
-                    tooltip: '行程操作',
+                    tooltip: l10n.tripsActions,
                     onSelected: (String value) {
                       if (value == 'template') {
                         onSaveTemplate(context, trip);
-                      } else {
+                      } else if (value == 'duplicate') {
                         onDuplicate(context, trip);
+                      } else if (value == 'delete') {
+                        onDelete(context, trip);
                       }
                     },
-                    itemBuilder: (BuildContext context) => const [
+                    itemBuilder: (BuildContext context) => [
                       PopupMenuItem<String>(
                         value: 'duplicate',
-                        child: Text('复制为新行程'),
+                        child: Text(l10n.tripsDuplicate),
                       ),
                       PopupMenuItem<String>(
                         value: 'template',
-                        child: Text('保存为模板'),
+                        child: Text(l10n.tripsSaveAsTemplate),
+                      ),
+                      PopupMenuItem<String>(
+                        value: 'delete',
+                        child: Text(l10n.tripDetailDeleteTrip),
                       ),
                     ],
                   ),
@@ -322,7 +412,7 @@ class _TripCard extends StatelessWidget {
                   ),
                   const SizedBox(width: 4),
                   Text(
-                    tripDateRange(trip),
+                    tripDateRange(trip, localeName: l10n.localeName),
                     style: text.bodySmall?.copyWith(
                       color: past
                           ? colors.onSurfaceVariant
@@ -346,7 +436,10 @@ class _TripCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  '行程单进度 ${trip.doneActivityCount}/${trip.activities.length}',
+                  l10n.tripsProgress(
+                    trip.doneActivityCount,
+                    trip.activities.length,
+                  ),
                   style: text.labelSmall?.copyWith(
                     color: colors.onPrimaryContainer.withValues(alpha: .8),
                   ),
@@ -375,9 +468,11 @@ class _CalendarViewState extends State<_CalendarView> {
 
   @override
   Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final List<CalendarEntry> entries = TripPlannerService.entriesOnDate(
       widget.trips,
       _selected,
+      l10n: l10n,
     );
     return ListView(
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 96),
@@ -385,18 +480,18 @@ class _CalendarViewState extends State<_CalendarView> {
         Row(
           children: [
             IconButton(
-              tooltip: '返回列表',
+              tooltip: l10n.tripsBackToList,
               icon: const Icon(Icons.view_list_outlined),
               onPressed: widget.onBackToList,
             ),
             Expanded(
               child: Text(
-                '行程日历',
+                l10n.tripsCalendarTitle,
                 style: Theme.of(context).textTheme.headlineSmall,
               ),
             ),
             IconButton(
-              tooltip: '返回今天',
+              tooltip: l10n.tripsReturnToday,
               icon: const Icon(Icons.today_outlined),
               onPressed: () => setState(() => _selected = DateTime.now()),
             ),
@@ -412,15 +507,15 @@ class _CalendarViewState extends State<_CalendarView> {
         ),
         const SizedBox(height: 14),
         Text(
-          '${_selected.year}年${_selected.month}月${_selected.day}日',
+          MaterialLocalizations.of(context).formatMediumDate(_selected),
           style: Theme.of(context).textTheme.titleMedium,
         ),
         const SizedBox(height: 8),
         if (entries.isEmpty)
-          const EmptyState(
+          EmptyState(
             icon: Icons.event_available_outlined,
-            title: '这天没有安排',
-            message: '选择其他日期，或从行程详情添加安排。',
+            title: l10n.tripsCalendarEmptyTitle,
+            message: l10n.tripsCalendarEmptyMessage,
           )
         else
           ...entries.map(
