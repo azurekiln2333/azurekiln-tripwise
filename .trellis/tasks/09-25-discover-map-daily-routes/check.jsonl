@@ -1,0 +1,2 @@
+{"file":".trellis/spec/frontend/quality-guidelines.md","reason":"Check that map coordinates/routes are provider-backed and legacy JSON remains readable."}
+{"file":".trellis/spec/frontend/harmonyos-build.md","reason":"Check native MapKit registration, API compatibility guards, and HAP build requirements."}

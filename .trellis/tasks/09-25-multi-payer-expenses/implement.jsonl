@@ -1,0 +1,2 @@
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "Follow local-first repository mutations and keep existing currency and expense compatibility rules."}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "Trace payment entries separately from allocation shares through model, persistence, finance service, and UI."}

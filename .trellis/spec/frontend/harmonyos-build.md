@@ -123,3 +123,121 @@ fs.readSync(fd, buffer);
 const fd: number = fs.openSync(path, fs.OpenMode.READ_ONLY).fd;
 fs.readSync(fd, buffer);
 ```
+
+## Scenario: Native MapKit Authorization
+
+- The app uses HarmonyOS `@kit.MapKit`, not Android HMS or a web map API.
+  Bundle identity is `com.azurekiln.tripwise`.
+- Huawei's MapKit preparation guide states that HarmonyOS 5.0.2(API 14) and
+  later do not require manually configured Client ID or public-key fingerprint.
+  The project minimum is 5.1(API 18). Missing `client_id` metadata or an
+  `agconnect-services.json` file alone is not evidence of a configuration error.
+- Enable Map Service for the HarmonyOS app in AGC Open Capabilities Management
+  before requesting its debug Profile. Refresh the Profile, then sign with the
+  matching development certificate and keystore and rebuild/reinstall the HAP.
+  DevEco 6 Beta5+ also exposes Map Kit in Signing Configs > Enable open capabilities.
+- Runtime code `1002600003` means app authentication failed; `1002600004` means
+  map permission is not enabled. These have several provider causes. Do not
+  infer one cause solely from a translated UI message.
+- Verify the Profile embedded in the actual HAP using `hap-sign-tool verify-app`,
+  then decode its CMS payload to check `app-services-capabilities` contains
+  `com.huawei.service.mapkit`. Configuration paths or a successful build alone
+  do not prove which Profile a previously installed app uses.
+- A PEM certificate file may contain a full chain. Compare the Profile's
+  development certificate with the leaf certificate, not the first/root PEM block.
+- Keep credential values, full Profiles and device identifiers out of logs and
+  task artifacts. Store generated inspection files under ignored `.dart_tool/`.
+- References: [MapKit preparation](https://developer.huawei.com/consumer/cn/doc/doccenter-capabilities/map-config-agc.md)
+  and [MapKit errors](https://developer.huawei.com/consumer/cn/doc/doccenter-references/api/errorcode-map.md).
+
+## Scenario: Native Map View Lifecycle
+
+- Dart omits `initialCenter` when no position is available. A missing ArkTS
+  `MethodCall.argument` is `undefined`, not necessarily `null`. Accept both and
+  validate that a supplied center is a `Map` before reading it.
+- MapComponent initialization succeeds when the error is falsy and a controller
+  exists. Accept both `undefined` and `null` success errors; never require only
+  `error === null`.
+- Preserve provider error classification for initialization and rendering:
+  `1002600002` / `1002600005` are network errors, `1002600003` is authentication
+  failure, and `1002600004` is missing map permission. Unknown errors remain
+  `MAP_UNAVAILABLE`. The `mapStatus` event retains the numeric `nativeCode`.
+- Serialize native renders, ignore failures from superseded/disposed renders,
+  and emit ready after the current render completes successfully.
+- Diagnostic tag `TripwiseMap` records only stage, view ID and numeric provider
+  code. Stages are `initialize`, `initialize-events`, `render-clear`,
+  `render-marker`, `render-camera`, `render-polyline` and `dispose`. Do not log
+  exception messages, place data, coordinates or signing credentials.
+- A `render-*` failure means initialization produced a controller; it can be
+  an overlay operation failure. It does not establish that base tiles failed.
+  Likewise, a ready event or successful HAP build does not prove visible tiles.
+- Run `node --test test/native/petal_map_platform_view_test.cjs` and
+  `flutter build hap --debug --no-pub` after native adapter changes. The native
+  tests execute adapter methods with SDK controller/channel doubles; only the
+  HAP build checks ArkTS compilation, and actual map display needs a device run.
+
+## Scenario: Numbered Native Map Markers
+
+### 1. Scope / Trigger
+
+The daily preview adds optional marker numbers and a stable bottom-sheet inset
+to the Flutter/ArkTS platform-view payload.
+
+### 2. Signatures
+
+- Marker field: optional positive integer `sequenceNumber`.
+- Map field: `bottomInsetPixels`, a finite nonnegative physical-pixel number.
+- `MarkerOptions.icon` accepts `image.PixelMap`; `drawing.Canvas(PixelMap)`
+  draws the numbered icon created by `image.createPixelMapSync`.
+- `MapComponentController.setPadding` and `setLogoPadding` take physical pixels.
+- `map.LatLngBoundsUtils.include` and `map.newLatLngBounds(bounds, 64)` frame
+  numbered locations; selected markers retain `map.newLatLng(point, 15)`.
+
+### 3. Contracts
+
+- Dart emits a number only when positive; native accepts positive safe integers.
+  Unnumbered/invalid numbers retain native default icons and legacy camera behavior.
+- Numbered icons use primary blue `#2563EB`, white complete labels and a
+  distinguishable selected ring. Measure text width so multiple digits fit.
+  Marker tags/click events keep activity identity, never sequence identity.
+- Retain PixelMaps until pending marker creation settles and overlays are cleared.
+  Dispose invalidates renders, waits for pending creation, clears overlays and
+  releases icons. A failed draw detaches the brush and retains cleanup ownership.
+- Omitted/null/invalid insets restore zero padding. Pass the optional value from
+  EntryAbility through the factory to the actual native view.
+- Overview fits numbered bounds inside the padded map region. A single numbered
+  location centers on that coordinate; do not average unrelated unnumbered points.
+
+### 4. Validation & Error Matrix
+
+| Condition | Behavior |
+|---|---|
+| Number is absent, zero, negative, fractional or unsafe | Use the default native icon |
+| Numbered rows are 1 and 4 | Draw those labels and retain their original click IDs |
+| Insets are absent/null/negative/nonfinite | Apply zero map/logo padding |
+| View disposes during `addMarker` | Wait before releasing the retained bitmap |
+| Bitmap drawing fails | Report safe `render-marker` stage and clean on clear/disposal |
+
+### 5. Good/Base/Bad Cases
+
+- Good: map shows numbered blue pins above the initial sheet and selection
+  retains the number with an extra ring.
+- Base: a discovery map without sequence numbers uses normal provider markers.
+- Bad: release a bitmap before its asynchronous marker creation finishes.
+
+### 6. Tests Required
+
+- Native regressions execute drawing/camera/marker lifecycle methods with SDK
+  doubles, including multi-digit labels, number gaps, bounds, selection,
+  invalid/default fields and pending-create/draw-failure cleanup.
+- Dart tests assert number and inset payloads at creation/update boundaries.
+- Compile HAP after SDK changes and inspect real marker icons, camera framing,
+  controls and sheet composition on a device; doubles do not prove pixels.
+
+### 7. Wrong vs Correct
+
+Wrong: send a row number as the marker ID and release an icon immediately after
+calling asynchronous `addMarker`.
+
+Correct: retain activity IDs and optional number labels, keeping icon ownership
+until rendering has settled and native overlays are cleared.

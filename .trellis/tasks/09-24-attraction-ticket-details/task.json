@@ -2,7 +2,7 @@
   "id": "attraction-ticket-details",
   "name": "attraction-ticket-details",
   "title": "景点门票信息",
-  "description": "为行程内地点增加可复用引用，为景点增加门票照片与价格/有效期，并支持含图片的 ZIP 备份。",
+  "description": "为行程内地点增加可复用引用和门票预约信息，支持本地照片 ZIP 备份及添加到系统日历。",
   "status": "in_progress",
   "dev_type": null,
   "scope": null,

@@ -19,9 +19,13 @@
   "pr_url": null,
   "subtasks": [],
   "children": [
+    "09-25-app-localization",
     "09-24-location-tags-time-picker",
     "09-24-attraction-ticket-details",
-    "09-24-expense-detail-sharing"
+    "09-24-expense-detail-sharing",
+    "09-25-expense-personal-total",
+    "09-25-itinerary-preview-edit-modes",
+    "09-25-discover-map-daily-routes"
   ],
   "parent": null,
   "relatedFiles": [],

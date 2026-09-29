@@ -18,7 +18,9 @@
   "commit": null,
   "pr_url": null,
   "subtasks": [],
-  "children": [],
+  "children": [
+    "09-25-multi-payer-expenses"
+  ],
   "parent": "09-22-tripwise-product-expansion",
   "relatedFiles": [],
   "notes": "",

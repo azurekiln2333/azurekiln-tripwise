@@ -1,0 +1,2 @@
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "Localize all Flutter UI through generated resources and preserve the existing repository and data contracts."}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "Trace locale selection, generated strings, native bridge result codes, and user-visible formatting across layers."}

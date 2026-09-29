@@ -1,0 +1,2 @@
+{"file":".trellis/spec/frontend/quality-guidelines.md","reason":"Use only real map data, retain local-first behavior, and keep model additions backward-compatible."}
+{"file":".trellis/spec/frontend/harmonyos-build.md","reason":"The feature adds an ArkTS MapKit platform view and must preserve the documented HAP build boundary."}

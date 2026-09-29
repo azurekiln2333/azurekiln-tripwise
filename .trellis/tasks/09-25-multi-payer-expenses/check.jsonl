@@ -1,0 +1,2 @@
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "Review local data compatibility, grouped currency totals, and expense-image backup boundaries."}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "Verify the multi-payer balance contract across model, repository, calculations, and screens."}
