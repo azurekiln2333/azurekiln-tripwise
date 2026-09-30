@@ -147,3 +147,19 @@ installed as an update on the connected device. Opening Discover shows map
 tiles and place markers, search and results, with no catalogue cards or
 map/catalog toggle. No destination, trip or template records were created or
 moved.
+
+## Map-Backed Attraction Capture Follow-Up
+
+`TripAttractionsTab` adds selected Petal POIs as canonical places, shows
+unscheduled place maps, and schedules a visit directly from the place detail.
+`PlaceLocationMap` preserves the existing activity-map retry and stale-callback
+behavior for both detail surfaces. Repository scheduling validates ownership
+and date range, and returns an existing same-day visit without a second write.
+Matching sightseeing POIs reuse the global identity; cross-trip reuse now asks
+for confirmation before attaching it.
+
+The focused test group (32 cases), Flutter analysis, debug HAP build and diff
+check pass. Earlier full-suite attempts hit Dart OOM; this is not recorded as
+a full-suite pass. Device verification remains open because the TCP target is
+offline and reconnection failed. The pre-existing `ohos/build-profile.json5`
+signing-password change is excluded from this follow-up and its commit.

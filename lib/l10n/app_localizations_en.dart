@@ -34,6 +34,20 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tripAttractionsAddManually => 'Add manually';
 
   @override
+  String get tripAttractionsSchedule => 'Schedule visit';
+
+  @override
+  String get tripAttractionsChooseDay => 'Choose visit date';
+
+  @override
+  String get tripAttractionsReuseTitle => 'Shared attraction';
+
+  @override
+  String tripAttractionsReuseMessage(Object name) {
+    return 'This map place is already saved as $name. Reuse it in this trip? Changes to its place details will appear in both trips.';
+  }
+
+  @override
   String get tripAttractionsRemove => 'Remove from this trip';
 
   @override

@@ -86,6 +86,15 @@ persistence, local image storage, ZIP backup, and itinerary display.
 - `AppRepository.saveActivityDetails(tripId, details, {coordinates}) -> bool`
   saves one existing place activity. `DailyRouteEditPage.activityId` selects the
   single-record form used by the detail page's edit action.
+- `AppRepository.addTripAttraction(tripId, name:, address:, coordinates:)`
+  returns the canonical `TripPlace`; a nonempty matching Petal POI ID reuses an
+  existing sightseeing place and attaches its ID to the trip once.
+- `AppRepository.scheduleTripAttraction(tripId, placeId, dayIndex) -> Activity?`
+  schedules an attached sightseeing place and returns the existing visit if the
+  same place is already on that day.
+- `PlaceLocationMap` renders canonical coordinates and accepts a persistence
+  callback for picker results. Activity and unscheduled attraction details use
+  the same stale-event, error and retry behavior.
 
 ### 3. Contracts
 
@@ -124,6 +133,16 @@ persistence, local image storage, ZIP backup, and itinerary display.
 - Detail map failures remain visible with retry. Bind callbacks to immutable
   map identity (place ID, coordinates and revision) so old map errors or ready
   events cannot change a replacement map's state.
+- Map-selected sightseeing places may reuse a global place only when their
+  nonempty Petal POI IDs match. A matching display name alone never merges
+  records. Cross-trip reuse requires confirmation because editing canonical
+  details affects both trips. Reusing a place preserves its existing canonical
+  details and avoids duplicate trip attachments; manual attractions retain
+  separate IDs until explicitly resolved.
+- Scheduling validates the trip, attached sightseeing place and in-range day,
+  then creates one activity with the existing `placeId` and shared-field
+  snapshot. A repeated request for the same place/day returns the existing
+  activity without writing again. Date selection is limited to the trip range.
 - Single-record detail editing reuses existing fields, picker and ticket
   validation with detached draft controllers. It has no add/reorder/type-change
   actions. Cancel must leave canonical and daily data unchanged.
@@ -152,6 +171,10 @@ persistence, local image storage, ZIP backup, and itinerary display.
 | Detail source no longer exists or title is blank | Return false without restoring or replacing records |
 | Detail coordinates are nonfinite or outside valid ranges | Reject before mutating saved state |
 | Detail form is cancelled | Retain shared place and every daily record |
+| Map POI already attached to this trip | Return the same place and do not add a duplicate ID |
+| Same POI in another trip | Attach the existing shared sightseeing place without replacing its details |
+| Schedule on an invalid day or with an unattached/non-sightseeing place | Return null without changing the trip |
+| Schedule the same place on the same day twice | Return its existing activity without a second record |
 
 ### 5. Good / Base / Bad Cases
 
@@ -161,6 +184,10 @@ persistence, local image storage, ZIP backup, and itinerary display.
   prior fields.
 - Bad: a negative price is saved, two same-named legacy places are conflated,
   or image bytes are embedded in JSON.
+- Good: a map-picked museum remains one canonical place across trips and one
+  activity per scheduled day; an unscheduled visit shows its saved marker.
+- Bad: selecting the same provider POI creates duplicate catalogue entries, or
+  scheduling an unattached place mutates another trip.
 
 ### 6. Tests Required
 
@@ -176,6 +203,9 @@ persistence, local image storage, ZIP backup, and itinerary display.
 - Exercise direct detail edit/save/cancel and blank title on narrow/enlarged text
   layouts. Assert shared propagation across trips/templates, other daily fields,
   source identity/day/completion, record count, daily order and persistence.
+- Assert POI-ID reuse across trips, same-name/different-POI separation,
+  schedule idempotence and invalid-day rejection. Exercise unscheduled map
+  display, picker, date cancellation, saved visit navigation and transfer.
 
 ### 7. Wrong vs Correct
 
@@ -189,6 +219,11 @@ legacy places only by name, or put image bytes in JSON.
 Keep identity and ticket details on `TripPlace` in the app catalogue, use optional `Activity.placeId`
 references, store safe relative image paths, and put binaries only in ZIP
 backups. This keeps daily schedule fields independent and old JSON readable.
+
+When adding a mapped attraction, reuse a known sightseeing Petal POI after
+confirmation instead of creating another `TripPlace`. Attach its existing ID,
+then create only the visit record for the selected day. Locating an already
+saved manual attraction does not merge it with other catalogue records.
 
 ---
 

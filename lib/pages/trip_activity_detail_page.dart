@@ -9,9 +9,8 @@ import '../services/local_media_service.dart';
 import '../services/petal_map_service.dart';
 import '../services/transport_schedule_service.dart';
 import '../widgets/app_scope.dart';
-import '../widgets/petal_map_view.dart';
+import '../widgets/place_location_map.dart';
 import 'daily_route_edit_page.dart';
-import 'petal_place_picker_page.dart';
 
 class TripActivityDetailPage extends StatelessWidget {
   const TripActivityDetailPage({
@@ -120,11 +119,19 @@ class TripActivityDetailPage extends StatelessWidget {
           ),
           if (TripPlace.supportsActivityType(type)) ...[
             const SizedBox(height: 16),
-            _ActivityLocationMap(
-              tripId: tripId,
-              activityId: activityId,
+            PlaceLocationMap(
               name: title,
               place: place,
+              onPlaceSelected: (PetalMapPlace selected) =>
+                  AppScope.of(context).updateActivityPlaceCoordinates(
+                    tripId,
+                    activityId,
+                    TripPlaceCoordinates(
+                      longitude: selected.longitude,
+                      latitude: selected.latitude,
+                      petalPoiId: selected.poiId,
+                    ),
+                  ),
             ),
           ],
           if (_nonEmpty(activity.time) != null &&
@@ -250,179 +257,6 @@ class TripActivityDetailPage extends StatelessWidget {
     ActivityType.free => Icons.self_improvement_outlined,
     ActivityType.location => Icons.place_outlined,
   };
-}
-
-class _ActivityLocationMap extends StatefulWidget {
-  const _ActivityLocationMap({
-    required this.tripId,
-    required this.activityId,
-    required this.name,
-    required this.place,
-  });
-
-  final String tripId;
-  final String activityId;
-  final String name;
-  final TripPlace? place;
-
-  @override
-  State<_ActivityLocationMap> createState() => _ActivityLocationMapState();
-}
-
-class _ActivityLocationMapState extends State<_ActivityLocationMap> {
-  String? _errorCode;
-  int _mapRevision = 0;
-
-  String get _mapIdentity =>
-      '${widget.place?.id}:${widget.place?.longitude}:${widget.place?.latitude}:$_mapRevision';
-
-  Future<void> _pickLocation() async {
-    final AppRepository repo = AppScope.of(context);
-    final PetalMapPlace? selected = await Navigator.of(context)
-        .push<PetalMapPlace>(
-          MaterialPageRoute<PetalMapPlace>(
-            builder: (_) => PetalPlacePickerPage(initialQuery: widget.name),
-          ),
-        );
-    if (selected == null || !mounted) return;
-    final bool updated = repo.updateActivityPlaceCoordinates(
-      widget.tripId,
-      widget.activityId,
-      TripPlaceCoordinates(
-        longitude: selected.longitude,
-        latitude: selected.latitude,
-        petalPoiId: selected.poiId,
-      ),
-    );
-    if (!updated) return;
-    setState(() {
-      _errorCode = null;
-      _mapRevision++;
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final AppLocalizations l10n = AppLocalizations.of(context);
-    final TripPlace? place = widget.place;
-    final bool located = place?.hasCoordinates == true;
-    final String mapIdentity = _mapIdentity;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                l10n.tripActivityMapTitle,
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-            ),
-            if (located)
-              IconButton(
-                key: const ValueKey<String>('activity-map-choose-location'),
-                tooltip: l10n.tripActivityMapChooseLocation,
-                onPressed: _pickLocation,
-                icon: const Icon(Icons.edit_location_alt_outlined),
-              ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        if (!located) ...[
-          Text(
-            l10n.tripActivityMapMissingCoordinates,
-            style: Theme.of(context).textTheme.bodyMedium,
-          ),
-          const SizedBox(height: 8),
-          FilledButton.tonalIcon(
-            key: const ValueKey<String>('activity-map-choose-location'),
-            onPressed: _pickLocation,
-            icon: const Icon(Icons.add_location_alt_outlined),
-            label: Text(l10n.tripActivityMapChooseLocation),
-          ),
-        ] else
-          SizedBox(
-            key: const ValueKey<String>('activity-map-region'),
-            height: 280,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                PetalMapView(
-                  key: ValueKey<String>(mapIdentity),
-                  markers: <PetalMapMarker>[
-                    PetalMapMarker(
-                      id: place!.id,
-                      name: place.name,
-                      address: place.address ?? '',
-                      longitude: place.longitude!,
-                      latitude: place.latitude!,
-                    ),
-                  ],
-                  initialCenter: PetalMapCoordinate(
-                    longitude: place.longitude!,
-                    latitude: place.latitude!,
-                  ),
-                  selectedMarkerId: place.id,
-                  onMapError: (String code) {
-                    if (!mounted ||
-                        mapIdentity != _mapIdentity ||
-                        _errorCode == code) {
-                      return;
-                    }
-                    setState(() => _errorCode = code);
-                  },
-                  onMapReady: () {
-                    if (!mounted ||
-                        mapIdentity != _mapIdentity ||
-                        _errorCode == null) {
-                      return;
-                    }
-                    setState(() => _errorCode = null);
-                  },
-                ),
-                if (_errorCode != null)
-                  ColoredBox(
-                    color: Theme.of(context).colorScheme.surfaceContainerLow,
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Center(
-                        child: SingleChildScrollView(
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(Icons.map_outlined),
-                              const SizedBox(height: 8),
-                              Text(
-                                app_labels.petalMapErrorLabel(
-                                  l10n,
-                                  _errorCode!,
-                                ),
-                                textAlign: TextAlign.center,
-                              ),
-                              const SizedBox(height: 12),
-                              OutlinedButton.icon(
-                                key: const ValueKey<String>(
-                                  'activity-map-retry',
-                                ),
-                                onPressed: () => setState(() {
-                                  _errorCode = null;
-                                  _mapRevision++;
-                                }),
-                                icon: const Icon(Icons.refresh),
-                                label: Text(l10n.tripActivityMapRetry),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-      ],
-    );
-  }
 }
 
 class _DetailRow extends StatelessWidget {

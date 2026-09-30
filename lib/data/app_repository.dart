@@ -119,6 +119,20 @@ class AppRepository extends ChangeNotifier {
         (coordinates != null && !_validPlaceCoordinates(coordinates))) {
       return null;
     }
+    final String? poiId = coordinates?.petalPoiId?.trim();
+    if (poiId != null && poiId.isNotEmpty) {
+      for (final TripPlace existing in _places) {
+        if (existing.type != ActivityType.sightseeing ||
+            existing.petalPoiId != poiId) {
+          continue;
+        }
+        if (!trip.attractionPlaceIds.contains(existing.id)) {
+          trip.attractionPlaceIds.add(existing.id);
+          _notifyAndPersist();
+        }
+        return existing;
+      }
+    }
     final TripPlace place = TripPlace(
       id: _newId(),
       name: trimmedName,
@@ -130,6 +144,36 @@ class AppRepository extends ChangeNotifier {
     trip.attractionPlaceIds.add(place.id);
     _notifyAndPersist();
     return place;
+  }
+
+  Activity? scheduleTripAttraction(
+    String tripId,
+    String placeId,
+    int dayIndex,
+  ) {
+    final Trip? trip = tripById(tripId);
+    final TripPlace? place = placeById(placeId);
+    if (trip == null ||
+        dayIndex < 0 ||
+        dayIndex >= trip.dayCount ||
+        !trip.attractionPlaceIds.contains(placeId) ||
+        place?.type != ActivityType.sightseeing) {
+      return null;
+    }
+    for (final Activity activity in trip.activitiesOf(dayIndex)) {
+      if (activity.placeId == placeId) return activity;
+    }
+    final Activity activity = Activity(
+      id: _newId(),
+      dayIndex: dayIndex,
+      title: place!.name,
+      type: ActivityType.sightseeing,
+      placeId: placeId,
+    );
+    place.applyTo(activity);
+    trip.activities.add(activity);
+    _notifyAndPersist();
+    return activity;
   }
 
   bool updateTripAttraction(

@@ -33,6 +33,20 @@ class AppLocalizationsZh extends AppLocalizations {
   String get tripAttractionsAddManually => '手动添加';
 
   @override
+  String get tripAttractionsSchedule => '安排游览日期';
+
+  @override
+  String get tripAttractionsChooseDay => '选择游览日期';
+
+  @override
+  String get tripAttractionsReuseTitle => '共享景点';
+
+  @override
+  String tripAttractionsReuseMessage(Object name) {
+    return '该地图地点已保存为“$name”。是否在此行程中复用？修改景点详情会同时影响两个行程。';
+  }
+
+  @override
   String get tripAttractionsRemove => '移出当前行程';
 
   @override

@@ -10,6 +10,7 @@ import 'package:tripwise/pages/trip_attractions_tab.dart';
 import 'package:tripwise/pages/trip_detail_page.dart';
 import 'package:tripwise/services/trip_share_service.dart';
 import 'package:tripwise/widgets/app_scope.dart';
+import 'package:tripwise/widgets/petal_map_view.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -244,6 +245,14 @@ void main() {
     expect(trip.activities, isEmpty);
     expect(find.text('Map Museum'), findsOneWidget);
 
+    await tester.tap(find.text('Map Museum'));
+    await tester.pumpAndSettle();
+    final PetalMapView map = tester.widget(find.byType(PetalMapView));
+    expect(map.markers.single.id, place.id);
+    expect(map.markers.single.longitude, 121.5);
+    expect(map.initialCenter!.latitude, 31.2);
+    expect(find.text('Schedule visit'), findsOneWidget);
+
     final AppRepository restored = AppRepository();
     expect(await restored.importJson(repo.exportJson()), isNull);
     expect(restored.placeById(place.id)!.petalPoiId, 'museum-poi');
@@ -272,6 +281,44 @@ void main() {
     expect(repo.places, isEmpty);
   });
 
+  testWidgets('cross-trip map reuse requires confirmation', (
+    WidgetTester tester,
+  ) async {
+    final AppRepository repo = AppRepository();
+    final Trip first = _trip(repo);
+    final Trip second = _trip(repo, title: 'Second trip');
+    final TripPlace shared = repo.addTripAttraction(
+      first.id,
+      name: 'Original museum',
+      coordinates: const TripPlaceCoordinates(
+        longitude: 121.5,
+        latitude: 31.2,
+        petalPoiId: 'museum-poi',
+      ),
+    )!;
+    await tester.pumpWidget(_app(repo, TripAttractionsTab(tripId: second.id)));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Add attraction'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Map Museum'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Original museum'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(second.attractionPlaceIds, isEmpty);
+
+    await tester.tap(find.text('Add attraction'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Map Museum'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Reuse a shared place'));
+    await tester.pumpAndSettle();
+    expect(second.attractionPlaceIds, <String>[shared.id]);
+    expect(repo.places, hasLength(1));
+    expect(find.text('Original museum'), findsOneWidget);
+  });
+
   testWidgets('manual attraction can be located from its edit dialog', (
     WidgetTester tester,
   ) async {
@@ -284,6 +331,12 @@ void main() {
     await tester.pumpWidget(_app(repo, TripAttractionsTab(tripId: trip.id)));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Unlocated museum'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('No map location has been selected for this place.'),
+      findsOneWidget,
+    );
+    await tester.tap(find.byTooltip('Edit attraction'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Choose a place from the map'));
     await tester.pumpAndSettle();
@@ -299,6 +352,69 @@ void main() {
     expect(place.longitude, 121.5);
     expect(trip.attractionPlaceIds, <String>[place.id]);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'unscheduled place selects a location and schedules a real visit',
+    (WidgetTester tester) async {
+      final AppRepository repo = AppRepository();
+      final Trip trip = _trip(repo);
+      final TripPlace place = repo.addTripAttraction(
+        trip.id,
+        name: 'Unlocated museum',
+      )!;
+      await tester.pumpWidget(_app(repo, TripAttractionsTab(tripId: trip.id)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Unlocated museum'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('attraction-map-choose-location')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Map Museum'));
+      await tester.pumpAndSettle();
+      expect(place.petalPoiId, 'museum-poi');
+      expect(find.byType(PetalMapView), findsOneWidget);
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('attraction-schedule')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(DatePickerDialog), findsOneWidget);
+      await tester.tap(find.text('28').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(TripActivityDetailPage), findsOneWidget);
+      expect(trip.activities, hasLength(1));
+      expect(trip.activities.single.dayIndex, 1);
+      expect(trip.activities.single.placeId, place.id);
+      expect(repo.placeFor(trip.activities.single), same(place));
+      expect(repo.places, hasLength(1));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('cancelling visit date leaves the attraction unscheduled', (
+    WidgetTester tester,
+  ) async {
+    final AppRepository repo = AppRepository();
+    final Trip trip = _trip(repo);
+    repo.addTripAttraction(trip.id, name: 'Gallery');
+    await tester.pumpWidget(_app(repo, TripAttractionsTab(tripId: trip.id)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Gallery'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey<String>('attraction-schedule')));
+    await tester.pumpAndSettle();
+    final MaterialLocalizations material = MaterialLocalizations.of(
+      tester.element(find.byType(DatePickerDialog)),
+    );
+    await tester.tap(find.text(material.cancelButtonLabel));
+    await tester.pumpAndSettle();
+    expect(trip.activities, isEmpty);
+    expect(find.text('Schedule visit'), findsOneWidget);
   });
 
   test(
@@ -402,6 +518,99 @@ void main() {
     expect(repo.placesForTrip(trip), isEmpty);
     expect(repo.placeById(place.id)!.name, 'New gallery');
   });
+
+  test(
+    'map POIs reuse one shared place across trips without merging names',
+    () {
+      final AppRepository repo = AppRepository();
+      final Trip first = _trip(repo);
+      final Trip second = _trip(repo, title: 'Second trip');
+      const TripPlaceCoordinates coordinates = TripPlaceCoordinates(
+        longitude: 121.5,
+        latitude: 31.2,
+        petalPoiId: 'same-poi',
+      );
+      final TripPlace original = repo.addTripAttraction(
+        first.id,
+        name: 'Museum',
+        coordinates: coordinates,
+      )!;
+      expect(
+        repo.addTripAttraction(
+          first.id,
+          name: 'Updated provider label',
+          coordinates: coordinates,
+        ),
+        same(original),
+      );
+      expect(
+        repo.addTripAttraction(
+          second.id,
+          name: 'Updated provider label',
+          coordinates: coordinates,
+        ),
+        same(original),
+      );
+      expect(repo.places, hasLength(1));
+      expect(first.attractionPlaceIds, <String>[original.id]);
+      expect(second.attractionPlaceIds, <String>[original.id]);
+      expect(original.name, 'Museum');
+      final TripPlace differentPoi = repo.addTripAttraction(
+        first.id,
+        name: 'Museum',
+        coordinates: const TripPlaceCoordinates(
+          longitude: 121.6,
+          latitude: 31.3,
+          petalPoiId: 'different-poi',
+        ),
+      )!;
+      expect(differentPoi.id, isNot(original.id));
+    },
+  );
+
+  test(
+    'scheduling validates day and preserves one shared place in transfers',
+    () async {
+      final AppRepository repo = AppRepository();
+      final Trip trip = _trip(repo);
+      final TripPlace place = repo.addTripAttraction(
+        trip.id,
+        name: 'Museum',
+        coordinates: const TripPlaceCoordinates(
+          longitude: 121.5,
+          latitude: 31.2,
+          petalPoiId: 'museum-poi',
+        ),
+      )!;
+      final String before = repo.exportJson();
+      expect(repo.scheduleTripAttraction(trip.id, place.id, -1), isNull);
+      expect(
+        repo.scheduleTripAttraction(trip.id, place.id, trip.dayCount),
+        isNull,
+      );
+      expect(repo.scheduleTripAttraction('missing', place.id, 0), isNull);
+      expect(repo.exportJson(), before);
+
+      final Activity first = repo.scheduleTripAttraction(trip.id, place.id, 1)!;
+      expect(repo.scheduleTripAttraction(trip.id, place.id, 1), same(first));
+      expect(trip.activities, hasLength(1));
+      expect(first.dayIndex, 1);
+      expect(first.placeId, place.id);
+      expect(repo.placeFor(first), same(place));
+      final AppRepository restored = AppRepository();
+      expect(await restored.importJson(repo.exportJson()), isNull);
+      expect(restored.tripById(trip.id)!.activities.single.placeId, place.id);
+      expect(restored.placeById(place.id)!.petalPoiId, 'museum-poi');
+      final String bundle = TripShareService.encodeBundle(
+        trip,
+        places: repo.placesForTrip(trip),
+      );
+      final AppRepository shared = AppRepository();
+      expect(await shared.importShareBundle(bundle), isNull);
+      expect(shared.tripById(trip.id)!.activities.single.placeId, place.id);
+      expect(shared.placeById(place.id)!.longitude, 121.5);
+    },
+  );
 
   test('invalid map coordinates do not add or update an attraction', () {
     final AppRepository repo = AppRepository();

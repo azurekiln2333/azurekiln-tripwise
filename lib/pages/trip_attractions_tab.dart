@@ -5,6 +5,7 @@ import '../models/models.dart';
 import '../services/petal_map_service.dart';
 import '../widgets/app_scope.dart';
 import '../widgets/common.dart';
+import '../widgets/place_location_map.dart';
 import 'petal_place_picker_page.dart';
 import 'trip_activity_detail_page.dart';
 
@@ -28,7 +29,27 @@ class TripAttractionsTab extends StatelessWidget {
       query: trip.destination,
     );
     if (!context.mounted || selected == null) return;
-    AppScope.of(context).addTripAttraction(
+    final AppRepository repo = AppScope.of(context);
+    final String poiId = selected.poiId.trim();
+    if (poiId.isNotEmpty) {
+      for (final TripPlace existing in repo.places) {
+        if (existing.type != ActivityType.sightseeing ||
+            existing.petalPoiId != poiId ||
+            trip.attractionPlaceIds.contains(existing.id)) {
+          continue;
+        }
+        final AppLocalizations l10n = AppLocalizations.of(context);
+        final bool reuse = await confirmDialog(
+          context,
+          title: l10n.tripAttractionsReuseTitle,
+          content: l10n.tripAttractionsReuseMessage(existing.name),
+          confirmLabel: l10n.routeReusePlace,
+        );
+        if (!context.mounted || !reuse) return;
+        break;
+      }
+    }
+    repo.addTripAttraction(
       tripId,
       name: selected.name,
       address: selected.address,
@@ -296,7 +317,19 @@ class TripAttractionsTab extends StatelessWidget {
                       onTap: activity == null
                           ? place == null
                                 ? null
-                                : () => _editAttraction(context, place: place)
+                                : () => Navigator.of(context).push(
+                                    MaterialPageRoute<void>(
+                                      builder: (_) => _TripAttractionDetailPage(
+                                        tripId: tripId,
+                                        placeId: place.id,
+                                        onEdit: (BuildContext detailContext) =>
+                                            _editAttraction(
+                                              detailContext,
+                                              place: place,
+                                            ),
+                                      ),
+                                    ),
+                                  )
                           : () => Navigator.of(context).push(
                               MaterialPageRoute<void>(
                                 builder: (_) => TripActivityDetailPage(
@@ -310,6 +343,114 @@ class TripAttractionsTab extends StatelessWidget {
                 ),
         ),
       ],
+    );
+  }
+}
+
+class _TripAttractionDetailPage extends StatelessWidget {
+  const _TripAttractionDetailPage({
+    required this.tripId,
+    required this.placeId,
+    required this.onEdit,
+  });
+
+  final String tripId;
+  final String placeId;
+  final Future<void> Function(BuildContext) onEdit;
+
+  Future<void> _schedule(BuildContext context, Trip trip) async {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final DateTime? date = await showDatePicker(
+      context: context,
+      initialDate: trip.startDate,
+      firstDate: trip.startDate,
+      lastDate: trip.endDate,
+      helpText: l10n.tripAttractionsChooseDay,
+    );
+    if (!context.mounted || date == null) return;
+    final int dayIndex = DateTime.utc(date.year, date.month, date.day)
+        .difference(
+          DateTime.utc(
+            trip.startDate.year,
+            trip.startDate.month,
+            trip.startDate.day,
+          ),
+        )
+        .inDays;
+    final Activity? activity = AppScope.of(
+      context,
+    ).scheduleTripAttraction(tripId, placeId, dayIndex);
+    if (activity == null || !context.mounted) return;
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            TripActivityDetailPage(tripId: tripId, activityId: activity.id),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final AppRepository repo = AppScope.of(context);
+    final Trip? trip = repo.tripById(tripId);
+    final TripPlace? place = repo.placeById(placeId);
+    if (trip == null ||
+        place == null ||
+        !trip.attractionPlaceIds.contains(placeId)) {
+      return Scaffold(
+        appBar: AppBar(),
+        body: Center(child: Text(l10n.tripDetailMissingMessage)),
+      );
+    }
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(place.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+        actions: [
+          IconButton(
+            tooltip: l10n.tripAttractionsEdit,
+            icon: const Icon(Icons.edit_outlined),
+            onPressed: () => onEdit(context),
+          ),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+        children: [
+          if (place.address?.trim().isNotEmpty == true) ...[
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.place_outlined),
+              title: Text(place.address!),
+            ),
+            const SizedBox(height: 12),
+          ],
+          PlaceLocationMap(
+            name: place.name,
+            place: place,
+            keyPrefix: 'attraction-map',
+            onPlaceSelected: (PetalMapPlace selected) =>
+                repo.updateTripAttraction(
+                  tripId,
+                  placeId,
+                  name: selected.name,
+                  address: selected.address,
+                  coordinates: TripPlaceCoordinates(
+                    longitude: selected.longitude,
+                    latitude: selected.latitude,
+                    petalPoiId: selected.poiId,
+                  ),
+                ),
+          ),
+          const SizedBox(height: 24),
+          FilledButton.icon(
+            key: const ValueKey<String>('attraction-schedule'),
+            onPressed: () => _schedule(context, trip),
+            icon: const Icon(Icons.event_available_outlined),
+            label: Text(l10n.tripAttractionsSchedule),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -113,6 +113,27 @@ device. Opening Discover shows the Petal map with tiles and place markers,
 destination selection, search, and place results; the catalogue cards and
 map/catalog toggle are absent.
 
+## Map-Backed Attraction Capture Follow-Up
+
+- [x] Map-picked sightseeing POIs save their real name, address, coordinates
+  and provider ID. An unscheduled attraction opens a detail map with location
+  editing and a trip-bounded date picker that schedules a real visit.
+- [x] Repeated scheduling for one place/day returns the existing activity;
+  invalid dates and unrelated places do not mutate the trip.
+- [x] The same nonempty sightseeing POI ID reuses a shared place. Cross-trip
+  reuse prompts before attaching the existing identity and explains that
+  canonical detail edits affect both trips.
+- [x] Backup/share round trips and focused widget/repository regressions pass.
+- [ ] Inspect the new add/detail/schedule workflow on a signed device.
+
+Verified 2026-09-30: 32 focused Flutter tests pass across attraction,
+coordinate, detail-edit and native-map lifecycle suites. `flutter analyze
+--no-pub`, `flutter build hap --debug --no-pub` and `git diff --check` pass.
+The full test run did not complete: earlier default and single-concurrency runs
+hit Dart OOM on this Windows host; the remaining files were run separately.
+The connected TCP device reports Offline and `hdc tconn` returned
+`[Fail]Connect failed`, so this HAP was not installed or visually checked.
+
 - Verified 2026-09-27 with `flutter analyze --no-pub` (no issues),
   `flutter test --no-pub` (60 passing tests), and
   `git -c core.safecrlf=false diff --check`.

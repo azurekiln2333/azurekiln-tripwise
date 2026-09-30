@@ -148,6 +148,30 @@ abstract class AppLocalizations {
   /// **'手动添加'**
   String get tripAttractionsAddManually;
 
+  /// No description provided for @tripAttractionsSchedule.
+  ///
+  /// In zh, this message translates to:
+  /// **'安排游览日期'**
+  String get tripAttractionsSchedule;
+
+  /// No description provided for @tripAttractionsChooseDay.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择游览日期'**
+  String get tripAttractionsChooseDay;
+
+  /// No description provided for @tripAttractionsReuseTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'共享景点'**
+  String get tripAttractionsReuseTitle;
+
+  /// No description provided for @tripAttractionsReuseMessage.
+  ///
+  /// In zh, this message translates to:
+  /// **'该地图地点已保存为“{name}”。是否在此行程中复用？修改景点详情会同时影响两个行程。'**
+  String tripAttractionsReuseMessage(Object name);
+
   /// No description provided for @tripAttractionsRemove.
   ///
   /// In zh, this message translates to:
