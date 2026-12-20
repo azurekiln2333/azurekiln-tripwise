@@ -43,3 +43,24 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Agent platform skills and hooks (globally mounted via azurekiln-agent-dotfiles)
+.agent/
+.agents/
+.claude/
+.codebuddy/
+.cursor/
+.dsh/
+.gemini/
+
+# Local tool state, external AI memory and secrets
+.slidep/
+.workbuddy-ai/
+.env
+.env.*
+
+# HarmonyOS build outputs safeguard
+*.hap
+*.app
+*.har
+*.hsp

@@ -18,3 +18,10 @@
 **/libs/**/libapp.so
 **/libs/**/libflutter.so
 **/libs/**/libvmservice_snapshot.so
+
+# HarmonyOS package outputs and local logs
+*.hap
+*.app
+*.har
+*.hsp
+*.log
