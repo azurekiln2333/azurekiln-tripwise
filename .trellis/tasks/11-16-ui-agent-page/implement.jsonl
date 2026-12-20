@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "Frontend behavior, data boundary, regression and validation contracts."}
+{"file": ".trellis/spec/frontend/travel-growth.md", "reason": "Retain Profile passport, guest access and all growth data semantics."}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "Minimal scoped reuse; avoid duplicate components or hard-coded localization."}
+{"file": ".trellis/tasks/11-16-ui-home-agent-cleanup/design.md", "reason": "Authoritative source ownership, presentation boundaries and localization contract."}

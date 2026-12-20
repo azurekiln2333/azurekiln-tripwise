@@ -1,0 +1,39 @@
+{
+  "id": "ui-agent-copy",
+  "name": "ui-agent-copy",
+  "title": "Rename intelligent itinerary page copy",
+  "description": "Update Chinese and English itinerary page title and neutral welcome copy through the localization source files.",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": "frontend",
+  "package": null,
+  "priority": "P2",
+  "creator": "lichengyu",
+  "assignee": "lichengyu",
+  "createdAt": "2026-11-16",
+  "completedAt": null,
+  "branch": "master",
+  "base_branch": "master",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": "11-16-ui-home-agent-cleanup",
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "herdr": {
+      "workspace": "w41",
+      "pane": "w41:p4",
+      "role": "implement"
+    },
+    "write_scope": [
+      "lib/l10n/app_zh.arb",
+      "lib/l10n/app_en.arb",
+      "lib/l10n/app_localizations.dart",
+      "lib/l10n/app_localizations_zh.dart",
+      "lib/l10n/app_localizations_en.dart"
+    ]
+  }
+}

@@ -1,0 +1,4 @@
+Active task: .trellis/tasks/11-16-ui-agent-page
+用户已明确要求这批 UI 修改，先制定 Trellis 计划，再直接派给同一工作区现有四个 Pi。你是已授权的执行成员 w41:p3，不要重新走规划审批或接续旧任务。工作目录必须是 D:/MyOtherNewProj/tripwise。先读本任务 implement.jsonl 每个文件、prd.md、design.md、implement.md，以及父任务 .trellis/tasks/11-16-ui-home-agent-cleanup/prd.md 和 implement.md。
+任务：Remove the full-width status strip and Xiaoyi launch action plus unused private UI code. Keep AI configuration detection for sending, all generation/save behavior, provenance, failures, chat controls and localized title lookup.
+你唯一可以改的产品/测试文件：lib/pages/agent_page.dart。只更新自己子任务的执行记录；不要修改父任务、其他人的源文件、Profile、服务、原生代码、签名、工作区配置或依赖。工作区已有大量未提交修改；逐段保留它们，不执行 git restore/reset/clean、commit、push 或 archive。其他三个 Pi 并行负责不同文件；不再派生代理。只文案负责人运行 flutter gen-l10n，测试负责人等三个源文件负责人结束后才执行最终 Flutter 检查。完成后在终端回复具体改动、验证结果、风险；不要仅给计划。

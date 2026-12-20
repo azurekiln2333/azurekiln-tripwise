@@ -1,0 +1,38 @@
+{
+  "id": "ui-cleanup-check",
+  "name": "ui-cleanup-check",
+  "title": "Verify Home and itinerary UI cleanup",
+  "description": "Verify scrolling, compact tips, Profile passport access and AI page regression behavior; maintain affected tests.",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": "frontend",
+  "package": null,
+  "priority": "P2",
+  "creator": "lichengyu",
+  "assignee": "lichengyu",
+  "createdAt": "2026-11-16",
+  "completedAt": null,
+  "branch": "master",
+  "base_branch": "master",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": "11-16-ui-home-agent-cleanup",
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "herdr": {
+      "workspace": "w41",
+      "pane": "w41:p5",
+      "role": "check"
+    },
+    "write_scope": [
+      "test/widget_test.dart",
+      "test/agent_ai_widget_test.dart",
+      "test/travel_passport_widget_test.dart",
+      "optional test/home_ui_cleanup_test.dart"
+    ]
+  }
+}

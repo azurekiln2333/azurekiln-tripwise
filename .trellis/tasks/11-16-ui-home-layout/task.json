@@ -1,0 +1,35 @@
+{
+  "id": "ui-home-layout",
+  "name": "ui-home-layout",
+  "title": "Compact Home and keep its header visible",
+  "description": "Pin the Home title, remove its navigation icon, compact travel tips and remove the Home passport card.",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": "frontend",
+  "package": null,
+  "priority": "P2",
+  "creator": "lichengyu",
+  "assignee": "lichengyu",
+  "createdAt": "2026-11-16",
+  "completedAt": null,
+  "branch": "master",
+  "base_branch": "master",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": "11-16-ui-home-agent-cleanup",
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "herdr": {
+      "workspace": "w41",
+      "pane": "w41:p2",
+      "role": "implement"
+    },
+    "write_scope": [
+      "lib/pages/home_page.dart"
+    ]
+  }
+}

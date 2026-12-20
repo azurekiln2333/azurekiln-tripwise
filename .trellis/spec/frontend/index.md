@@ -21,6 +21,7 @@ This directory contains guidelines for frontend development. Fill in each file w
 | [Quality Guidelines](./quality-guidelines.md) | Code standards, forbidden patterns | To fill |
 | [Type Safety](./type-safety.md) | Type patterns, validation | To fill |
 | [HarmonyOS Build](./harmonyos-build.md) | Flutter HAP and Hvigor toolchain verification | Maintained |
+| [Travel Passport](./travel-growth.md) | Voluntary challenges, rewards, kits and backup contracts | Maintained |
 
 ---
 

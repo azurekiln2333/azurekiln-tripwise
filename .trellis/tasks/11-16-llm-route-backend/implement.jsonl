@@ -1,0 +1,8 @@
+{"file": ".trellis/spec/backend/index.md", "reason": "Backend layer entry points and checklist for the existing Node service."}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "Backend API error response and upstream failure handling."}
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "Backend validation, tests, and implementation quality."}
+{"file": ".trellis/spec/backend/logging-guidelines.md", "reason": "Keep provider keys, prompts, and upstream response bodies out of logs."}
+{"file": ".trellis/spec/frontend/index.md", "reason": "Frontend layer entry points and checklist."}
+{"file": ".trellis/spec/backend/llm-provider-integration.md", "reason": "Executable cross-layer AI request, fallback, secrecy, validation, and persistence contract."}
+{"file": ".trellis/spec/frontend/type-safety.md", "reason": "Typed decoding and runtime validation for model-generated route data."}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "Backend/App request, response, source-state, and validation contract."}

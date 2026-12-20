@@ -1,0 +1,44 @@
+{
+  "id": "ui-home-agent-cleanup",
+  "name": "ui-home-agent-cleanup",
+  "title": "Home and intelligent itinerary UI cleanup",
+  "description": "Pin the Home header, remove its navigation icon, compact travel tips, keep passport on Profile only, and simplify intelligent itinerary presentation.",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": "frontend",
+  "package": null,
+  "priority": "P2",
+  "creator": "lichengyu",
+  "assignee": "lichengyu",
+  "createdAt": "2026-11-16",
+  "completedAt": null,
+  "branch": "master",
+  "base_branch": "master",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [
+    "11-16-ui-home-layout",
+    "11-16-ui-agent-page",
+    "11-16-ui-agent-copy",
+    "11-16-ui-cleanup-check"
+  ],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "dispatch": {
+      "transport": "herdr",
+      "workspace": "w41",
+      "panes": [
+        "w41:p2",
+        "w41:p3",
+        "w41:p4",
+        "w41:p5"
+      ],
+      "state": "all_working_observed",
+      "observed_at": "2026-11-16T23:37:14"
+    }
+  }
+}

@@ -59,6 +59,78 @@ set "IDE_ROOT=D:\ProgramFiles\Huawei\DevEco Studio"
 set "NODE_EXE=%IDE_ROOT%\tools\node\node.exe"
 ```
 
+## Scenario: Native Startup Splash And First Frame
+
+### 1. Scope / Trigger
+
+The HarmonyOS engine can leave an empty window before its first rendered frame.
+Keep a native icon and progress bar visible across local startup loading and
+the handoff to Flutter. Reference implementation: `qflistudio` native splash.
+
+### 2. Signatures
+
+- `NativeStartup.load(loadTrips:, loadAccount:)` runs the existing local loaders.
+- Method channel `tripwise/platform`, method `startupProgress`, payload
+  `{ progress: double }` in the range 0 through 1.
+- `StartupProgress.ets` owns `tripwise.startup.progress` in `AppStorage`.
+- `FlutterPage({ splashScreenView: this.startupSplash })` owns splash removal.
+
+### 3. Contracts
+
+- Only HarmonyOS defers the first frame. Register deferral during app init,
+  start both loaders after the initial build callback, await their completion
+  and a subsequent `endOfFrame`, then release with `allowFirstFrame` in `finally`.
+- Progress represents actual checkpoints: bootstrap begun, each loader settled,
+  and initial home layout ready. Do not add a minimum display delay or timer-based
+  fake percentage. The renderer's `onFirstFrame` removes the native splash;
+  receipt of progress 1 alone must not remove it.
+- Progress reporting is optional and never awaited by data loading or handoff.
+  Each report times out after one second. Each loader has a ten-second startup
+  wait limit; report failures and release the first frame with available state.
+  Timing out does not cancel the loader or overwrite its eventual result.
+- Cache early updates in `AppStorage` so mounting order cannot lose progress.
+  Reset when configuring an engine, reject nonnumeric/nonfinite payloads, clamp
+  valid numbers, and never regress within a startup session.
+- System launch, native window and splash backgrounds match the app's current
+  light `ColorScheme.surface` (`#FAF8FF`). Read the native window color from the
+  same resource. Update the resource if the Flutter theme changes.
+
+### 4. Validation & Error Matrix
+
+| Condition | Behavior |
+|---|---|
+| Local trips/account still loading | Native splash remains above Flutter |
+| Both loaders settled and home laid out | Release frame; renderer removes splash |
+| Missing, failing or unresponsive progress bridge | Handoff still completes |
+| Loader throws or exceeds ten seconds | Report error; do not retain splash forever |
+| Progress arrives before splash mounts | Splash reads cached progress |
+| Other platforms | Existing asynchronous loading; no native frame deferral |
+
+### 5. Good / Base / Bad Cases
+
+Good: restored trips are built before the first displayed Flutter frame. Base:
+empty local data enters Home promptly. Bad: dismiss the splash after a fixed
+timeout or progress message before the renderer has displayed Flutter.
+
+### 6. Tests Required
+
+- `test/native_startup_test.dart`: delayed real storage, concurrent loading,
+  first-frame deferral/release, bridge failure/timeout, loader failure/timeout,
+  other platforms and theme/resource color agreement.
+- `node --test test/native/startup_progress_test.cjs`: cached early progress,
+  monotonic updates, reset, bounds and malformed input.
+- Compile with `flutter build hap --debug --no-pub`. Check cold launch and
+  foreground resume on a connected device; build/test success does not prove
+  device-level absence of flashes or startup latency.
+
+### 7. Wrong vs Correct
+
+Wrong: add a Flutter loading widget while leaving the native pre-render window
+empty, or dismiss native loading when Dart merely calls `runApp`.
+
+Correct: provide the native `splashScreenView`, defer until local loading and
+layout settle, and let `FlutterPage.onFirstFrame` perform the final handoff.
+
 ## Scenario: App-Local Image Bridge
 
 ### 1. Scope / Trigger

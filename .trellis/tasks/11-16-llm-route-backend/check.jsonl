@@ -1,0 +1,8 @@
+{"file": ".trellis/spec/backend/index.md", "reason": "Backend review checklist."}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "Review sanitized API and provider error behavior."}
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "Review backend validation and tests."}
+{"file": ".trellis/spec/backend/logging-guidelines.md", "reason": "Audit credential and prompt logging boundaries."}
+{"file": ".trellis/spec/frontend/index.md", "reason": "Frontend review checklist."}
+{"file": ".trellis/spec/backend/llm-provider-integration.md", "reason": "Review executable cross-layer AI request, fallback, secrecy, validation, and persistence contract."}
+{"file": ".trellis/spec/frontend/type-safety.md", "reason": "Review model response decoding and validation."}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "Review cross-layer contract consistency."}

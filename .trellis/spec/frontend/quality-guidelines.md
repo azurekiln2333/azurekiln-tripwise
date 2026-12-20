@@ -546,6 +546,53 @@ use overall row numbers and keep transport timing as original schedule data.
   Damaged recycle files must remain on disk and must block startup image cleanup.
 - Keep permanent deletion explicit and limited to a recycle-bin action.
 
+## Scenario: Trip Status And Departure Countdown
+
+### 1. Scope / Trigger
+
+Home summaries, trip cards and repository grouping must agree on whether a trip
+has started or ended. Departure day offsets alone cannot determine trip status.
+
+### 2. Signatures
+
+- `TripStatus { upcoming, ongoing, ended }`
+- `Trip.statusOn(DateTime date)` compares calendar dates; `Trip.status` uses now.
+- `countdownLabel(Trip trip, AppLocalizations l10n)` renders the shared status.
+
+### 3. Contracts
+
+Start and end dates are inclusive. Ignore time components when classifying a
+trip. Status is derived, never persisted. `AppRepository.upcomingTrips` retains
+both upcoming and ongoing trips; `nextUpcomingTrip` selects the earliest start
+among them. Only upcoming trips use departure countdown text or numeric values;
+ongoing trips use localized current-trip labels throughout Home.
+
+### 4. Validation & Error Matrix
+
+| Today | Status / presentation |
+|---|---|
+| Before start | Upcoming / positive departure countdown |
+| Start through end, including both endpoints | Ongoing / active card style |
+| After end | Ended / history and past card style |
+| Single-day trip on its date | Ongoing for the entire day |
+
+### 5. Good / Base / Bad Cases
+
+Good: yesterday-to-tomorrow stays ongoing. Base: tomorrow retains its departure
+label. Bad: yesterday-to-today becomes ended just after midnight today.
+
+### 6. Tests Required
+
+`test/trip_status_test.dart` covers fixed midnight boundaries, single-day trips,
+repository selection, Chinese/English Home and list labels, active card colors,
+positive future countdowns and absence of negative-day hints.
+
+### 7. Wrong vs Correct
+
+Wrong: `daysUntilStart < 0` means ended, or compare `endDate` with a full timestamp
+in card styling. Correct: use `Trip.status` for text, grouping and styling, and
+render a departure countdown only for an upcoming trip.
+
 ## Testing Requirements
 
 <!-- What level of testing is expected -->

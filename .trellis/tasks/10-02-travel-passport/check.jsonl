@@ -1,0 +1,3 @@
+{"file":".trellis/spec/frontend/quality-guidelines.md","reason":"Regression and compatibility contracts"}
+{"file":".trellis/spec/frontend/harmonyos-build.md","reason":"HAP build and device verification boundaries"}
+{"file": ".trellis/spec/frontend/travel-growth.md", "reason": "Travel passport event and backup contract"}
