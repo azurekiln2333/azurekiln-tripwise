@@ -459,6 +459,14 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String homeTripOngoing(Object tripTitle) {
+    return '「$tripTitle」进行中';
+  }
+
+  @override
+  String get homeCurrentTrip => '当前行程';
+
+  @override
   String get homeSearchHint => '搜索目的地、景点或行程';
 
   @override
@@ -905,7 +913,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get profileClearDataContent =>
-      '将永久删除所有行程、共享地点、行程模板、收藏记录及相关本地图片。确定继续吗？';
+      '这会永久删除所有行程、共享地点、行程模板、收藏和它们的本地图片。旅行护照、已有经验、印章、个人锦囊、账号和回收站会保留。继续吗？';
 
   @override
   String get profileClearDataAction => '清空';
@@ -1163,8 +1171,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsStorageMemory => '当前为内存模式';
 
   @override
-  String get agentWelcome =>
-      '你好，我是行程有谱智能体。告诉我目的地、天数或偏好，我来帮你规划；生成后可一键保存到“我的行程”。';
+  String get agentWelcome => '告诉我目的地、天数或偏好，我来帮你规划行程；生成后可一键保存到“我的行程”。';
 
   @override
   String get agentDefaultPrompt => '请帮我规划一次旅行';
@@ -1190,7 +1197,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get agentPaceCompact => '已调整为紧凑节奏';
 
   @override
-  String get agentPageTitle => '旅行智能体';
+  String get agentPageTitle => '智能生成行程';
 
   @override
   String get agentLaunchXiaoyiTooltip => '拉起小艺';
@@ -1202,7 +1209,26 @@ class AppLocalizationsZh extends AppLocalizations {
   String get agentNativeConnected => '已连接小艺原生智能体能力';
 
   @override
-  String get agentLocalMode => '本地智能体模式 · 可一键拉起小艺原生 Agent';
+  String get agentLocalMode => '本地知识库模式';
+
+  @override
+  String get agentAiChecking => '正在检查模型服务';
+
+  @override
+  String agentAiConnected(Object model) {
+    return '大模型服务：$model';
+  }
+
+  @override
+  String get agentAiRequestFailed => '模型请求失败，请检查服务后重试。';
+
+  @override
+  String agentAiItineraryIntro(Object destination, Object title) {
+    return '大模型生成的$destination行程：$title';
+  }
+
+  @override
+  String get agentAiItineraryDisclaimer => '建议路线，请出行前核实地点和开放信息。';
 
   @override
   String get agentInputHint => '说说你的旅行想法';
@@ -1224,6 +1250,11 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get agentActionCreateTrip => '生成行程';
+
+  @override
+  String agentActionSaveGeneratedTrip(Object destination) {
+    return '创建$destination行程';
+  }
 
   @override
   String agentActionCreateTripForDays(
@@ -1264,6 +1295,14 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get agentSourceLocal => '本地智能体';
+
+  @override
+  String agentSourceRemoteModel(Object model) {
+    return '大模型：$model';
+  }
+
+  @override
+  String get agentSourceRequestError => '模型请求错误';
 
   @override
   String get agentSourceItineraryEngine => '本地行程引擎';
@@ -1502,6 +1541,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get commonTripEnded => '已结束';
+
+  @override
+  String get commonTripOngoing => '进行中';
 
   @override
   String get commonTripLeavesToday => '今天出发';
@@ -2739,6 +2781,283 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get transferShareUnreadable => '无法识别分享包内容';
+
+  @override
+  String get passportTitle => '旅行护照';
+
+  @override
+  String get passportCoverBlue => '蔚蓝';
+
+  @override
+  String get passportCoverForest => '森林';
+
+  @override
+  String get passportCoverSunset => '落日';
+
+  @override
+  String passportLevel(int level) {
+    return 'Lv. $level';
+  }
+
+  @override
+  String passportXp(int xp) {
+    return '$xp XP';
+  }
+
+  @override
+  String passportNextLevel(int xp) {
+    return '再积累 $xp XP，开启下一等级';
+  }
+
+  @override
+  String get passportStartHint => '从一次准备、一段记录开始积累';
+
+  @override
+  String get passportPreparation => '出发前准备';
+
+  @override
+  String get passportDailyRecord => '今日旅行记录';
+
+  @override
+  String get passportReflection => '旅行复盘';
+
+  @override
+  String get passportWeeklyKit => '本周旅行锦囊';
+
+  @override
+  String get passportLocalHint => '无需登录，护照与锦囊保存在本机，并随完整备份一起保存。';
+
+  @override
+  String get passportStamps => '已获印章';
+
+  @override
+  String get passportNoStamps => '完成自愿领取的挑战后，真实的收获会留在这里。';
+
+  @override
+  String get passportChallenges => '挑战';
+
+  @override
+  String get passportKits => '锦囊';
+
+  @override
+  String get passportCovers => '封面';
+
+  @override
+  String get passportHistory => '成长记录';
+
+  @override
+  String get passportVoluntaryHint =>
+      '按自己的节奏领取。不会因未出游、取消或错过期限扣除已有经验，也不影响任何原有功能。';
+
+  @override
+  String get passportNoChallenges => '本期挑战已完成。你仍可整理锦囊，下一个周期会有新的邀请。';
+
+  @override
+  String passportPreparationRequirement(int count) {
+    return '领取后完成当前 $count 项未完成准备。目标固定；删除项目不算完成，新增项目不增加奖励。';
+  }
+
+  @override
+  String get passportDailyRequirement =>
+      '领取后新增一篇对应今天行程日期且有内容的日记，或一笔今天记录的有效支出。每天每个行程一次，奖励不随金额增加。';
+
+  @override
+  String get passportReflectionRequirement =>
+      '领取后，把此已结束行程的待办或行李保存为锦囊，并写下一条有用的经验。每个行程一次；复制的行程须先获得自己的准备或每日记录奖励。';
+
+  @override
+  String get passportWeeklyRequirement =>
+      '领取后新建一个实用锦囊，或实质修改已有锦囊。无需行程，每周一次；重复保存相同内容不计入。';
+
+  @override
+  String passportReward(int base, int bonus) {
+    return '基础 $base XP · 按时完成额外 $bonus XP';
+  }
+
+  @override
+  String passportBaseReward(int xp) {
+    return '完成可获得 $xp XP';
+  }
+
+  @override
+  String passportDeadline(String date) {
+    return '期限：$date';
+  }
+
+  @override
+  String get passportPreparationConsequence =>
+      '逾期只失去本次额外奖励，之后完成仍可获得基础经验。修改行程日期不会延长期限。';
+
+  @override
+  String get passportPreparationLate => '已过期限：仍可完成并获得基础经验，本次额外奖励不再发放。';
+
+  @override
+  String get passportReflectionConsequence => '复盘没有期限，准备好时再记录。已有经验不会减少。';
+
+  @override
+  String get passportPeriodConsequence => '本期到期后未完成的奖励不再发放，下个周期可重新领取。已有经验不受影响。';
+
+  @override
+  String passportTargetProgress(int done, int total) {
+    return '固定目标已完成 $done / $total';
+  }
+
+  @override
+  String get passportSourceMissing => '原行程已移除，恢复行程后可继续。已有荣誉保留。';
+
+  @override
+  String get passportAccept => '自愿领取';
+
+  @override
+  String get passportResume => '继续原挑战';
+
+  @override
+  String get passportCancelChallenge => '取消挑战';
+
+  @override
+  String get passportAcceptUnavailable => '挑战已变化或本期已结束，请查看最新状态后重试。';
+
+  @override
+  String get passportSaveReflection => '整理为锦囊';
+
+  @override
+  String get passportCreateKit => '新建锦囊';
+
+  @override
+  String get passportEditKit => '编辑锦囊';
+
+  @override
+  String get passportKitsHint => '把常用准备与旅行经验留给下次出发。行程模板与行李模板仍可免费使用。';
+
+  @override
+  String get passportNoKits => '还没有个人锦囊。即使暂不出游，也可以整理一份。';
+
+  @override
+  String passportKitCounts(int todos, int packing) {
+    return '$todos 项待办 · $packing 项行李';
+  }
+
+  @override
+  String get passportApplyKit => '应用到行程';
+
+  @override
+  String get passportDeleteKit => '删除锦囊';
+
+  @override
+  String passportDeleteKitConfirm(String name) {
+    return '删除“$name”？已经获得的经验、印章和行程中的项目会保留。';
+  }
+
+  @override
+  String get passportKitNeedsTrip => '请先创建另一个尚未结束的行程，再应用此锦囊。';
+
+  @override
+  String get passportApplyKitHint => '选择行程后，将添加全新的未完成待办和行李，不复制支出、日记或完成状态。';
+
+  @override
+  String get passportKitApplied => '已添加为新的未完成项目';
+
+  @override
+  String get passportKitApplyUnavailable => '锦囊或行程已变化，无法应用，请重新选择。';
+
+  @override
+  String get passportKitEditorHint => '按行填写可复用的待办与行李，至少填写一项。保存本身不会自动领取挑战。';
+
+  @override
+  String get passportReflectionEditorHint => '内容来自原行程，请补充一条值得留给下次旅行的经验。';
+
+  @override
+  String get passportKitName => '锦囊名称';
+
+  @override
+  String get passportKitNameRequired => '请填写锦囊名称';
+
+  @override
+  String get passportKitTodos => '待办事项';
+
+  @override
+  String get passportKitPacking => '行李物品';
+
+  @override
+  String get passportKitOnePerLine => '每行一项';
+
+  @override
+  String get passportKitLesson => '旅行经验';
+
+  @override
+  String get passportKitLessonRequired => '请写下一条旅行经验';
+
+  @override
+  String get passportKitNeedsItems => '请至少填写一项待办或行李';
+
+  @override
+  String get passportKitSaveFailed => '未能保存：请检查锦囊内容以及原行程是否仍存在。';
+
+  @override
+  String get passportKitSaved => '锦囊已保存';
+
+  @override
+  String get passportCoversHint => '下方可预览所有封面。经验达到要求后可自由切换，不消耗经验。';
+
+  @override
+  String get passportCoverUnlocked => '已解锁';
+
+  @override
+  String passportCoverLocked(int xp) {
+    return '累计 $xp XP 解锁';
+  }
+
+  @override
+  String get passportUseCover => '使用封面';
+
+  @override
+  String get passportCoverUsed => '正在使用';
+
+  @override
+  String get passportCoverUnavailable => '该封面尚未解锁，请查看最新经验。';
+
+  @override
+  String get passportCopySummary => '复制护照分享摘要';
+
+  @override
+  String passportShareSummary(
+    int level,
+    int xp,
+    int stamps,
+    int kits,
+    String cover,
+  ) {
+    return '我的 Tripwise 旅行护照\nLv. $level · $xp XP\n$stamps 枚印章 · $kits 份个人锦囊\n封面：$cover\n把真实准备与旅行经验，留给下一次出发。';
+  }
+
+  @override
+  String get passportSummaryCopied => '护照摘要已复制，可粘贴分享';
+
+  @override
+  String get passportHistoryHint => '这里只记录实际领取和完成的挑战，不会从过去的行程虚构成长记录。';
+
+  @override
+  String get passportNoHistory => '尚未领取挑战，成长记录为空。';
+
+  @override
+  String get passportStatusActive => '进行中';
+
+  @override
+  String get passportStatusCancelled => '已取消';
+
+  @override
+  String get passportStatusCompleted => '已完成';
+
+  @override
+  String get passportStatusExpired => '本期已结束';
+
+  @override
+  String passportHistoryStatus(String status, int xp) {
+    return '$status · 已获 $xp XP';
+  }
+
+  @override
+  String get passportArchivedTrip => '已移除的行程';
 }
 
 /// The translations for Chinese, as used in China (`zh_CN`).

@@ -940,6 +940,18 @@ abstract class AppLocalizations {
   /// **'距离「{tripTitle}」出发还有 {days} 天'**
   String homeDepartureCountdown(Object tripTitle, int days);
 
+  /// No description provided for @homeTripOngoing.
+  ///
+  /// In zh, this message translates to:
+  /// **'「{tripTitle}」进行中'**
+  String homeTripOngoing(Object tripTitle);
+
+  /// No description provided for @homeCurrentTrip.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前行程'**
+  String get homeCurrentTrip;
+
   /// No description provided for @homeSearchHint.
   ///
   /// In zh, this message translates to:
@@ -1747,7 +1759,7 @@ abstract class AppLocalizations {
   /// No description provided for @profileClearDataContent.
   ///
   /// In zh, this message translates to:
-  /// **'将永久删除所有行程、共享地点、行程模板、收藏记录及相关本地图片。确定继续吗？'**
+  /// **'这会永久删除所有行程、共享地点、行程模板、收藏和它们的本地图片。旅行护照、已有经验、印章、个人锦囊、账号和回收站会保留。继续吗？'**
   String get profileClearDataContent;
 
   /// No description provided for @profileClearDataAction.
@@ -2233,7 +2245,7 @@ abstract class AppLocalizations {
   /// No description provided for @agentWelcome.
   ///
   /// In zh, this message translates to:
-  /// **'你好，我是行程有谱智能体。告诉我目的地、天数或偏好，我来帮你规划；生成后可一键保存到“我的行程”。'**
+  /// **'告诉我目的地、天数或偏好，我来帮你规划行程；生成后可一键保存到“我的行程”。'**
   String get agentWelcome;
 
   /// No description provided for @agentDefaultPrompt.
@@ -2281,7 +2293,7 @@ abstract class AppLocalizations {
   /// No description provided for @agentPageTitle.
   ///
   /// In zh, this message translates to:
-  /// **'旅行智能体'**
+  /// **'智能生成行程'**
   String get agentPageTitle;
 
   /// No description provided for @agentLaunchXiaoyiTooltip.
@@ -2305,8 +2317,38 @@ abstract class AppLocalizations {
   /// No description provided for @agentLocalMode.
   ///
   /// In zh, this message translates to:
-  /// **'本地智能体模式 · 可一键拉起小艺原生 Agent'**
+  /// **'本地知识库模式'**
   String get agentLocalMode;
+
+  /// No description provided for @agentAiChecking.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在检查模型服务'**
+  String get agentAiChecking;
+
+  /// No description provided for @agentAiConnected.
+  ///
+  /// In zh, this message translates to:
+  /// **'大模型服务：{model}'**
+  String agentAiConnected(Object model);
+
+  /// No description provided for @agentAiRequestFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'模型请求失败，请检查服务后重试。'**
+  String get agentAiRequestFailed;
+
+  /// No description provided for @agentAiItineraryIntro.
+  ///
+  /// In zh, this message translates to:
+  /// **'大模型生成的{destination}行程：{title}'**
+  String agentAiItineraryIntro(Object destination, Object title);
+
+  /// No description provided for @agentAiItineraryDisclaimer.
+  ///
+  /// In zh, this message translates to:
+  /// **'建议路线，请出行前核实地点和开放信息。'**
+  String get agentAiItineraryDisclaimer;
 
   /// No description provided for @agentInputHint.
   ///
@@ -2349,6 +2391,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'生成行程'**
   String get agentActionCreateTrip;
+
+  /// No description provided for @agentActionSaveGeneratedTrip.
+  ///
+  /// In zh, this message translates to:
+  /// **'创建{destination}行程'**
+  String agentActionSaveGeneratedTrip(Object destination);
 
   /// No description provided for @agentActionCreateTripForDays.
   ///
@@ -2413,6 +2461,18 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'本地智能体'**
   String get agentSourceLocal;
+
+  /// No description provided for @agentSourceRemoteModel.
+  ///
+  /// In zh, this message translates to:
+  /// **'大模型：{model}'**
+  String agentSourceRemoteModel(Object model);
+
+  /// No description provided for @agentSourceRequestError.
+  ///
+  /// In zh, this message translates to:
+  /// **'模型请求错误'**
+  String get agentSourceRequestError;
 
   /// No description provided for @agentSourceItineraryEngine.
   ///
@@ -2809,6 +2869,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'已结束'**
   String get commonTripEnded;
+
+  /// No description provided for @commonTripOngoing.
+  ///
+  /// In zh, this message translates to:
+  /// **'进行中'**
+  String get commonTripOngoing;
 
   /// No description provided for @commonTripLeavesToday.
   ///
@@ -5005,6 +5071,492 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'无法识别分享包内容'**
   String get transferShareUnreadable;
+
+  /// No description provided for @passportTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'旅行护照'**
+  String get passportTitle;
+
+  /// No description provided for @passportCoverBlue.
+  ///
+  /// In zh, this message translates to:
+  /// **'蔚蓝'**
+  String get passportCoverBlue;
+
+  /// No description provided for @passportCoverForest.
+  ///
+  /// In zh, this message translates to:
+  /// **'森林'**
+  String get passportCoverForest;
+
+  /// No description provided for @passportCoverSunset.
+  ///
+  /// In zh, this message translates to:
+  /// **'落日'**
+  String get passportCoverSunset;
+
+  /// No description provided for @passportLevel.
+  ///
+  /// In zh, this message translates to:
+  /// **'Lv. {level}'**
+  String passportLevel(int level);
+
+  /// No description provided for @passportXp.
+  ///
+  /// In zh, this message translates to:
+  /// **'{xp} XP'**
+  String passportXp(int xp);
+
+  /// No description provided for @passportNextLevel.
+  ///
+  /// In zh, this message translates to:
+  /// **'再积累 {xp} XP，开启下一等级'**
+  String passportNextLevel(int xp);
+
+  /// No description provided for @passportStartHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'从一次准备、一段记录开始积累'**
+  String get passportStartHint;
+
+  /// No description provided for @passportPreparation.
+  ///
+  /// In zh, this message translates to:
+  /// **'出发前准备'**
+  String get passportPreparation;
+
+  /// No description provided for @passportDailyRecord.
+  ///
+  /// In zh, this message translates to:
+  /// **'今日旅行记录'**
+  String get passportDailyRecord;
+
+  /// No description provided for @passportReflection.
+  ///
+  /// In zh, this message translates to:
+  /// **'旅行复盘'**
+  String get passportReflection;
+
+  /// No description provided for @passportWeeklyKit.
+  ///
+  /// In zh, this message translates to:
+  /// **'本周旅行锦囊'**
+  String get passportWeeklyKit;
+
+  /// No description provided for @passportLocalHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'无需登录，护照与锦囊保存在本机，并随完整备份一起保存。'**
+  String get passportLocalHint;
+
+  /// No description provided for @passportStamps.
+  ///
+  /// In zh, this message translates to:
+  /// **'已获印章'**
+  String get passportStamps;
+
+  /// No description provided for @passportNoStamps.
+  ///
+  /// In zh, this message translates to:
+  /// **'完成自愿领取的挑战后，真实的收获会留在这里。'**
+  String get passportNoStamps;
+
+  /// No description provided for @passportChallenges.
+  ///
+  /// In zh, this message translates to:
+  /// **'挑战'**
+  String get passportChallenges;
+
+  /// No description provided for @passportKits.
+  ///
+  /// In zh, this message translates to:
+  /// **'锦囊'**
+  String get passportKits;
+
+  /// No description provided for @passportCovers.
+  ///
+  /// In zh, this message translates to:
+  /// **'封面'**
+  String get passportCovers;
+
+  /// No description provided for @passportHistory.
+  ///
+  /// In zh, this message translates to:
+  /// **'成长记录'**
+  String get passportHistory;
+
+  /// No description provided for @passportVoluntaryHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'按自己的节奏领取。不会因未出游、取消或错过期限扣除已有经验，也不影响任何原有功能。'**
+  String get passportVoluntaryHint;
+
+  /// No description provided for @passportNoChallenges.
+  ///
+  /// In zh, this message translates to:
+  /// **'本期挑战已完成。你仍可整理锦囊，下一个周期会有新的邀请。'**
+  String get passportNoChallenges;
+
+  /// No description provided for @passportPreparationRequirement.
+  ///
+  /// In zh, this message translates to:
+  /// **'领取后完成当前 {count} 项未完成准备。目标固定；删除项目不算完成，新增项目不增加奖励。'**
+  String passportPreparationRequirement(int count);
+
+  /// No description provided for @passportDailyRequirement.
+  ///
+  /// In zh, this message translates to:
+  /// **'领取后新增一篇对应今天行程日期且有内容的日记，或一笔今天记录的有效支出。每天每个行程一次，奖励不随金额增加。'**
+  String get passportDailyRequirement;
+
+  /// No description provided for @passportReflectionRequirement.
+  ///
+  /// In zh, this message translates to:
+  /// **'领取后，把此已结束行程的待办或行李保存为锦囊，并写下一条有用的经验。每个行程一次；复制的行程须先获得自己的准备或每日记录奖励。'**
+  String get passportReflectionRequirement;
+
+  /// No description provided for @passportWeeklyRequirement.
+  ///
+  /// In zh, this message translates to:
+  /// **'领取后新建一个实用锦囊，或实质修改已有锦囊。无需行程，每周一次；重复保存相同内容不计入。'**
+  String get passportWeeklyRequirement;
+
+  /// No description provided for @passportReward.
+  ///
+  /// In zh, this message translates to:
+  /// **'基础 {base} XP · 按时完成额外 {bonus} XP'**
+  String passportReward(int base, int bonus);
+
+  /// No description provided for @passportBaseReward.
+  ///
+  /// In zh, this message translates to:
+  /// **'完成可获得 {xp} XP'**
+  String passportBaseReward(int xp);
+
+  /// No description provided for @passportDeadline.
+  ///
+  /// In zh, this message translates to:
+  /// **'期限：{date}'**
+  String passportDeadline(String date);
+
+  /// No description provided for @passportPreparationConsequence.
+  ///
+  /// In zh, this message translates to:
+  /// **'逾期只失去本次额外奖励，之后完成仍可获得基础经验。修改行程日期不会延长期限。'**
+  String get passportPreparationConsequence;
+
+  /// No description provided for @passportPreparationLate.
+  ///
+  /// In zh, this message translates to:
+  /// **'已过期限：仍可完成并获得基础经验，本次额外奖励不再发放。'**
+  String get passportPreparationLate;
+
+  /// No description provided for @passportReflectionConsequence.
+  ///
+  /// In zh, this message translates to:
+  /// **'复盘没有期限，准备好时再记录。已有经验不会减少。'**
+  String get passportReflectionConsequence;
+
+  /// No description provided for @passportPeriodConsequence.
+  ///
+  /// In zh, this message translates to:
+  /// **'本期到期后未完成的奖励不再发放，下个周期可重新领取。已有经验不受影响。'**
+  String get passportPeriodConsequence;
+
+  /// No description provided for @passportTargetProgress.
+  ///
+  /// In zh, this message translates to:
+  /// **'固定目标已完成 {done} / {total}'**
+  String passportTargetProgress(int done, int total);
+
+  /// No description provided for @passportSourceMissing.
+  ///
+  /// In zh, this message translates to:
+  /// **'原行程已移除，恢复行程后可继续。已有荣誉保留。'**
+  String get passportSourceMissing;
+
+  /// No description provided for @passportAccept.
+  ///
+  /// In zh, this message translates to:
+  /// **'自愿领取'**
+  String get passportAccept;
+
+  /// No description provided for @passportResume.
+  ///
+  /// In zh, this message translates to:
+  /// **'继续原挑战'**
+  String get passportResume;
+
+  /// No description provided for @passportCancelChallenge.
+  ///
+  /// In zh, this message translates to:
+  /// **'取消挑战'**
+  String get passportCancelChallenge;
+
+  /// No description provided for @passportAcceptUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'挑战已变化或本期已结束，请查看最新状态后重试。'**
+  String get passportAcceptUnavailable;
+
+  /// No description provided for @passportSaveReflection.
+  ///
+  /// In zh, this message translates to:
+  /// **'整理为锦囊'**
+  String get passportSaveReflection;
+
+  /// No description provided for @passportCreateKit.
+  ///
+  /// In zh, this message translates to:
+  /// **'新建锦囊'**
+  String get passportCreateKit;
+
+  /// No description provided for @passportEditKit.
+  ///
+  /// In zh, this message translates to:
+  /// **'编辑锦囊'**
+  String get passportEditKit;
+
+  /// No description provided for @passportKitsHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'把常用准备与旅行经验留给下次出发。行程模板与行李模板仍可免费使用。'**
+  String get passportKitsHint;
+
+  /// No description provided for @passportNoKits.
+  ///
+  /// In zh, this message translates to:
+  /// **'还没有个人锦囊。即使暂不出游，也可以整理一份。'**
+  String get passportNoKits;
+
+  /// No description provided for @passportKitCounts.
+  ///
+  /// In zh, this message translates to:
+  /// **'{todos} 项待办 · {packing} 项行李'**
+  String passportKitCounts(int todos, int packing);
+
+  /// No description provided for @passportApplyKit.
+  ///
+  /// In zh, this message translates to:
+  /// **'应用到行程'**
+  String get passportApplyKit;
+
+  /// No description provided for @passportDeleteKit.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除锦囊'**
+  String get passportDeleteKit;
+
+  /// No description provided for @passportDeleteKitConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除“{name}”？已经获得的经验、印章和行程中的项目会保留。'**
+  String passportDeleteKitConfirm(String name);
+
+  /// No description provided for @passportKitNeedsTrip.
+  ///
+  /// In zh, this message translates to:
+  /// **'请先创建另一个尚未结束的行程，再应用此锦囊。'**
+  String get passportKitNeedsTrip;
+
+  /// No description provided for @passportApplyKitHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择行程后，将添加全新的未完成待办和行李，不复制支出、日记或完成状态。'**
+  String get passportApplyKitHint;
+
+  /// No description provided for @passportKitApplied.
+  ///
+  /// In zh, this message translates to:
+  /// **'已添加为新的未完成项目'**
+  String get passportKitApplied;
+
+  /// No description provided for @passportKitApplyUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'锦囊或行程已变化，无法应用，请重新选择。'**
+  String get passportKitApplyUnavailable;
+
+  /// No description provided for @passportKitEditorHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'按行填写可复用的待办与行李，至少填写一项。保存本身不会自动领取挑战。'**
+  String get passportKitEditorHint;
+
+  /// No description provided for @passportReflectionEditorHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'内容来自原行程，请补充一条值得留给下次旅行的经验。'**
+  String get passportReflectionEditorHint;
+
+  /// No description provided for @passportKitName.
+  ///
+  /// In zh, this message translates to:
+  /// **'锦囊名称'**
+  String get passportKitName;
+
+  /// No description provided for @passportKitNameRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'请填写锦囊名称'**
+  String get passportKitNameRequired;
+
+  /// No description provided for @passportKitTodos.
+  ///
+  /// In zh, this message translates to:
+  /// **'待办事项'**
+  String get passportKitTodos;
+
+  /// No description provided for @passportKitPacking.
+  ///
+  /// In zh, this message translates to:
+  /// **'行李物品'**
+  String get passportKitPacking;
+
+  /// No description provided for @passportKitOnePerLine.
+  ///
+  /// In zh, this message translates to:
+  /// **'每行一项'**
+  String get passportKitOnePerLine;
+
+  /// No description provided for @passportKitLesson.
+  ///
+  /// In zh, this message translates to:
+  /// **'旅行经验'**
+  String get passportKitLesson;
+
+  /// No description provided for @passportKitLessonRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'请写下一条旅行经验'**
+  String get passportKitLessonRequired;
+
+  /// No description provided for @passportKitNeedsItems.
+  ///
+  /// In zh, this message translates to:
+  /// **'请至少填写一项待办或行李'**
+  String get passportKitNeedsItems;
+
+  /// No description provided for @passportKitSaveFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'未能保存：请检查锦囊内容以及原行程是否仍存在。'**
+  String get passportKitSaveFailed;
+
+  /// No description provided for @passportKitSaved.
+  ///
+  /// In zh, this message translates to:
+  /// **'锦囊已保存'**
+  String get passportKitSaved;
+
+  /// No description provided for @passportCoversHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'下方可预览所有封面。经验达到要求后可自由切换，不消耗经验。'**
+  String get passportCoversHint;
+
+  /// No description provided for @passportCoverUnlocked.
+  ///
+  /// In zh, this message translates to:
+  /// **'已解锁'**
+  String get passportCoverUnlocked;
+
+  /// No description provided for @passportCoverLocked.
+  ///
+  /// In zh, this message translates to:
+  /// **'累计 {xp} XP 解锁'**
+  String passportCoverLocked(int xp);
+
+  /// No description provided for @passportUseCover.
+  ///
+  /// In zh, this message translates to:
+  /// **'使用封面'**
+  String get passportUseCover;
+
+  /// No description provided for @passportCoverUsed.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在使用'**
+  String get passportCoverUsed;
+
+  /// No description provided for @passportCoverUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'该封面尚未解锁，请查看最新经验。'**
+  String get passportCoverUnavailable;
+
+  /// No description provided for @passportCopySummary.
+  ///
+  /// In zh, this message translates to:
+  /// **'复制护照分享摘要'**
+  String get passportCopySummary;
+
+  /// No description provided for @passportShareSummary.
+  ///
+  /// In zh, this message translates to:
+  /// **'我的 Tripwise 旅行护照\nLv. {level} · {xp} XP\n{stamps} 枚印章 · {kits} 份个人锦囊\n封面：{cover}\n把真实准备与旅行经验，留给下一次出发。'**
+  String passportShareSummary(
+    int level,
+    int xp,
+    int stamps,
+    int kits,
+    String cover,
+  );
+
+  /// No description provided for @passportSummaryCopied.
+  ///
+  /// In zh, this message translates to:
+  /// **'护照摘要已复制，可粘贴分享'**
+  String get passportSummaryCopied;
+
+  /// No description provided for @passportHistoryHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'这里只记录实际领取和完成的挑战，不会从过去的行程虚构成长记录。'**
+  String get passportHistoryHint;
+
+  /// No description provided for @passportNoHistory.
+  ///
+  /// In zh, this message translates to:
+  /// **'尚未领取挑战，成长记录为空。'**
+  String get passportNoHistory;
+
+  /// No description provided for @passportStatusActive.
+  ///
+  /// In zh, this message translates to:
+  /// **'进行中'**
+  String get passportStatusActive;
+
+  /// No description provided for @passportStatusCancelled.
+  ///
+  /// In zh, this message translates to:
+  /// **'已取消'**
+  String get passportStatusCancelled;
+
+  /// No description provided for @passportStatusCompleted.
+  ///
+  /// In zh, this message translates to:
+  /// **'已完成'**
+  String get passportStatusCompleted;
+
+  /// No description provided for @passportStatusExpired.
+  ///
+  /// In zh, this message translates to:
+  /// **'本期已结束'**
+  String get passportStatusExpired;
+
+  /// No description provided for @passportHistoryStatus.
+  ///
+  /// In zh, this message translates to:
+  /// **'{status} · 已获 {xp} XP'**
+  String passportHistoryStatus(String status, int xp);
+
+  /// No description provided for @passportArchivedTrip.
+  ///
+  /// In zh, this message translates to:
+  /// **'已移除的行程'**
+  String get passportArchivedTrip;
 }
 
 class _AppLocalizationsDelegate

@@ -30,7 +30,9 @@ class ApiClient {
     String path,
     Map<String, dynamic>? body, {
     String? bearer,
+    Duration? timeout,
   }) async {
+    final Duration requestTimeout = timeout ?? kApiTimeout * 2;
     try {
       final Uri uri = Uri.parse('$kApiBaseUrl$path');
       final HttpClientRequest request = await _client.openUrl(method, uri);
@@ -42,12 +44,12 @@ class ApiClient {
         request.write(jsonEncode(body));
       }
       final HttpClientResponse response = await request.close().timeout(
-        kApiTimeout * 2,
+        requestTimeout,
       );
       final String text = await response
           .transform(utf8.decoder)
           .join()
-          .timeout(kApiTimeout * 2);
+          .timeout(requestTimeout);
       Map<String, dynamic> decoded;
       try {
         decoded = jsonDecode(text) as Map<String, dynamic>;
@@ -66,23 +68,28 @@ class ApiClient {
     }
   }
 
-  Future<ApiResponse?> get(String path, {String? bearer}) =>
-      _send('GET', path, null, bearer: bearer);
+  Future<ApiResponse?> get(String path, {String? bearer, Duration? timeout}) =>
+      _send('GET', path, null, bearer: bearer, timeout: timeout);
 
   Future<ApiResponse?> post(
     String path,
     Map<String, dynamic> body, {
     String? bearer,
-  }) => _send('POST', path, body, bearer: bearer);
+    Duration? timeout,
+  }) => _send('POST', path, body, bearer: bearer, timeout: timeout);
 
   Future<ApiResponse?> put(
     String path,
     Map<String, dynamic> body, {
     String? bearer,
-  }) => _send('PUT', path, body, bearer: bearer);
+    Duration? timeout,
+  }) => _send('PUT', path, body, bearer: bearer, timeout: timeout);
 
-  Future<ApiResponse?> delete(String path, {String? bearer}) =>
-      _send('DELETE', path, null, bearer: bearer);
+  Future<ApiResponse?> delete(
+    String path, {
+    String? bearer,
+    Duration? timeout,
+  }) => _send('DELETE', path, null, bearer: bearer, timeout: timeout);
 
   /// 服务健康检查;返回 authMode(local/gateway),不可达返回 null。
   Future<String?> healthMode() async {

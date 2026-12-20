@@ -887,6 +887,8 @@ class TripMilestone {
   );
 }
 
+enum TripStatus { upcoming, ongoing, ended }
+
 class Trip {
   Trip({
     required this.id,
@@ -961,13 +963,17 @@ class Trip {
 
   int get dayCount => endDate.difference(startDate).inDays + 1;
 
-  bool get isUpcoming =>
-      !startDate.isBefore(DateTime.now().withoutTime()) || _startsToday;
+  TripStatus get status => statusOn(DateTime.now());
 
-  bool get _startsToday =>
-      startDate.year == DateTime.now().year &&
-      startDate.month == DateTime.now().month &&
-      startDate.day == DateTime.now().day;
+  /// Trip dates are inclusive calendar dates, independent of time of day.
+  TripStatus statusOn(DateTime date) {
+    final DateTime today = date.withoutTime();
+    if (today.isBefore(startDate.withoutTime())) return TripStatus.upcoming;
+    if (today.isAfter(endDate.withoutTime())) return TripStatus.ended;
+    return TripStatus.ongoing;
+  }
+
+  bool get isUpcoming => status == TripStatus.upcoming;
 
   int get daysUntilStart =>
       startDate.withoutTime().difference(DateTime.now().withoutTime()).inDays;

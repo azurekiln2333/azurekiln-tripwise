@@ -6,6 +6,7 @@ import '../data/seed_data.dart';
 import '../l10n/app_localizations.dart';
 import '../l10n/trip_insight_messages.dart';
 import '../models/models.dart';
+import 'ai_service.dart';
 import 'trip_intelligence_service.dart';
 
 /// 智能体回复中可以由用户一键执行的动作。
@@ -17,14 +18,25 @@ class AgentAction {
   }) : kind = AgentActionKind.createTrip,
        tripId = null,
        template = null,
-       comfortable = false;
+       comfortable = false,
+       itinerary = null;
+
+  const AgentAction.createGeneratedTrip({required this.itinerary})
+    : kind = AgentActionKind.createGeneratedTrip,
+      destinationId = null,
+      tripId = null,
+      days = null,
+      compact = false,
+      comfortable = false,
+      template = null;
 
   const AgentAction.addPacking({required this.tripId, this.template})
     : kind = AgentActionKind.addPacking,
       destinationId = null,
       days = null,
       compact = false,
-      comfortable = false;
+      comfortable = false,
+      itinerary = null;
 
   const AgentAction.openTrip({required this.tripId})
     : kind = AgentActionKind.openTrip,
@@ -32,7 +44,8 @@ class AgentAction {
       days = null,
       compact = false,
       template = null,
-      comfortable = false;
+      comfortable = false,
+      itinerary = null;
 
   const AgentAction.generatePreparation({required this.tripId})
     : kind = AgentActionKind.generatePreparation,
@@ -40,14 +53,16 @@ class AgentAction {
       days = null,
       compact = false,
       template = null,
-      comfortable = false;
+      comfortable = false,
+      itinerary = null;
 
   const AgentAction.applyPace({required this.tripId, required this.comfortable})
     : kind = AgentActionKind.applyPace,
       destinationId = null,
       days = null,
       compact = false,
-      template = null;
+      template = null,
+      itinerary = null;
 
   final AgentActionKind kind;
   final String? destinationId;
@@ -55,6 +70,7 @@ class AgentAction {
   final int? days;
   final bool compact;
   final bool comfortable;
+  final GeneratedItinerary? itinerary;
 
   /// 行李模板名(addPacking 时可用)。
   final String? template;
@@ -66,6 +82,7 @@ enum AgentActionKind {
   openTrip,
   generatePreparation,
   applyPace,
+  createGeneratedTrip,
 }
 
 class AgentReply {
@@ -84,9 +101,8 @@ class AgentReply {
 
 /// 跨平台智能体入口。
 ///
-/// ohos 侧通过 MethodChannel 预检查并拉起小艺原生智能体;对话本身由
-/// [AgentBrain] 基于本地目的地库完成行程规划、行李清单与建议问答,
-/// 不依赖任何后端。
+/// ohos 侧通过 MethodChannel 预检查并拉起小艺原生智能体。
+/// [AiService] 连接已配置的模型服务,[AgentBrain] 提供本地降级与行程数据操作。
 class AgentService {
   AgentService._();
 

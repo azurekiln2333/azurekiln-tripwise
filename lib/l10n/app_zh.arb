@@ -172,6 +172,9 @@
   "homeExplorePrompt": "准备好开启下一次探索了吗？",
   "homeDepartureCountdown": "距离「{tripTitle}」出发还有 {days} 天",
   "@homeDepartureCountdown": { "placeholders": { "tripTitle": {}, "days": { "type": "int" } } },
+  "homeTripOngoing": "「{tripTitle}」进行中",
+  "@homeTripOngoing": { "placeholders": { "tripTitle": {} } },
+  "homeCurrentTrip": "当前行程",
   "homeSearchHint": "搜索目的地、景点或行程",
   "homeUpcomingTrips": "即将出发",
   "homeAllTrips": "全部行程",
@@ -325,7 +328,7 @@
   "profileLoginSubtitle": "优先使用华为账号一键登录",
   "profileSettingsSubtitle": "关于、反馈、数据导入导出",
   "profileClearDataTitle": "清空数据",
-  "profileClearDataContent": "将永久删除所有行程、共享地点、行程模板、收藏记录及相关本地图片。确定继续吗？",
+  "profileClearDataContent": "这会永久删除所有行程、共享地点、行程模板、收藏和它们的本地图片。旅行护照、已有经验、印章、个人锦囊、账号和回收站会保留。继续吗？",
   "profileClearDataAction": "清空",
   "profileDataCleared": "已清空本机旅程数据",
   "profileStatVisitedDestinations": "去过的目的地",
@@ -430,7 +433,7 @@
   "settingsLocalStorageTitle": "本地存储",
   "settingsStorageSaved": "已保存到设备沙箱",
   "settingsStorageMemory": "当前为内存模式",
-  "agentWelcome": "你好，我是行程有谱智能体。告诉我目的地、天数或偏好，我来帮你规划；生成后可一键保存到“我的行程”。",
+  "agentWelcome": "告诉我目的地、天数或偏好，我来帮你规划行程；生成后可一键保存到“我的行程”。",
   "agentDefaultPrompt": "请帮我规划一次旅行",
   "agentNativeUnavailable": "当前设备未配置小艺原生 Agent",
   "agentPackingGenerated": "已按“{template}”生成行李清单，可在行程详情中查看",
@@ -441,11 +444,18 @@
   "agentPreparationGenerated": "已生成出发准备清单，可在行程详情的准备页签查看",
   "agentPaceComfortable": "已调整为舒适节奏",
   "agentPaceCompact": "已调整为紧凑节奏",
-  "agentPageTitle": "旅行智能体",
+  "agentPageTitle": "智能生成行程",
   "agentLaunchXiaoyiTooltip": "拉起小艺",
   "agentClearConversationTooltip": "清空对话",
   "agentNativeConnected": "已连接小艺原生智能体能力",
-  "agentLocalMode": "本地智能体模式 · 可一键拉起小艺原生 Agent",
+  "agentLocalMode": "本地知识库模式",
+  "agentAiChecking": "正在检查模型服务",
+  "agentAiConnected": "大模型服务：{model}",
+  "@agentAiConnected": { "placeholders": { "model": {} } },
+  "agentAiRequestFailed": "模型请求失败，请检查服务后重试。",
+  "agentAiItineraryIntro": "大模型生成的{destination}行程：{title}",
+  "@agentAiItineraryIntro": { "placeholders": { "destination": {}, "title": {} } },
+  "agentAiItineraryDisclaimer": "建议路线，请出行前核实地点和开放信息。",
   "agentInputHint": "说说你的旅行想法",
   "agentSendMessage": "发送消息",
   "agentPromptKyoto": "规划京都4天",
@@ -453,6 +463,8 @@
   "agentPromptIcelandSeason": "几月去冰岛好",
   "agentPromptAutumnDestinations": "推荐适合秋天的地方",
   "agentActionCreateTrip": "生成行程",
+  "agentActionSaveGeneratedTrip": "创建{destination}行程",
+  "@agentActionSaveGeneratedTrip": { "placeholders": { "destination": {} } },
   "agentActionCreateTripForDays": "生成{destination}{days}日行程（{pace}）",
   "@agentActionCreateTripForDays": {
     "placeholders": {
@@ -476,6 +488,9 @@
   "agentActionComfortablePace": "舒适慢逛",
   "agentActionCompactPace": "紧凑打卡",
   "agentSourceLocal": "本地智能体",
+  "agentSourceRemoteModel": "大模型：{model}",
+  "@agentSourceRemoteModel": { "placeholders": { "model": {} } },
+  "agentSourceRequestError": "模型请求错误",
   "agentSourceItineraryEngine": "本地行程引擎",
   "agentSourcePackingEngine": "本地清单引擎",
   "agentSourceDestinationCatalog": "目的地库",
@@ -574,6 +589,7 @@
   "commonDelete": "删除",
   "commonNoActivities": "暂无安排",
   "commonTripEnded": "已结束",
+  "commonTripOngoing": "进行中",
   "commonTripLeavesToday": "今天出发",
   "commonTripLeavesTomorrow": "明天出发",
   "commonTripLeavesInDays": "还有 {days} 天",
@@ -1000,5 +1016,200 @@
   "transferShareTripInvalid": "分享包中的目的地或日期范围无效",
   "transferShareDuplicateTrip": "已有相同 ID 的行程，为避免覆盖未导入",
   "transferShareInvalid": "分享包无效或已损坏",
-  "transferShareUnreadable": "无法识别分享包内容"
+  "transferShareUnreadable": "无法识别分享包内容",
+  "passportTitle": "旅行护照",
+  "passportCoverBlue": "蔚蓝",
+  "passportCoverForest": "森林",
+  "passportCoverSunset": "落日",
+  "passportLevel": "Lv. {level}",
+  "@passportLevel": {
+    "placeholders": {
+      "level": {
+        "type": "int"
+      }
+    }
+  },
+  "passportXp": "{xp} XP",
+  "@passportXp": {
+    "placeholders": {
+      "xp": {
+        "type": "int"
+      }
+    }
+  },
+  "passportNextLevel": "再积累 {xp} XP，开启下一等级",
+  "@passportNextLevel": {
+    "placeholders": {
+      "xp": {
+        "type": "int"
+      }
+    }
+  },
+  "passportStartHint": "从一次准备、一段记录开始积累",
+  "passportPreparation": "出发前准备",
+  "passportDailyRecord": "今日旅行记录",
+  "passportReflection": "旅行复盘",
+  "passportWeeklyKit": "本周旅行锦囊",
+  "passportLocalHint": "无需登录，护照与锦囊保存在本机，并随完整备份一起保存。",
+  "passportStamps": "已获印章",
+  "passportNoStamps": "完成自愿领取的挑战后，真实的收获会留在这里。",
+  "passportChallenges": "挑战",
+  "passportKits": "锦囊",
+  "passportCovers": "封面",
+  "passportHistory": "成长记录",
+  "passportVoluntaryHint": "按自己的节奏领取。不会因未出游、取消或错过期限扣除已有经验，也不影响任何原有功能。",
+  "passportNoChallenges": "本期挑战已完成。你仍可整理锦囊，下一个周期会有新的邀请。",
+  "passportPreparationRequirement": "领取后完成当前 {count} 项未完成准备。目标固定；删除项目不算完成，新增项目不增加奖励。",
+  "@passportPreparationRequirement": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "passportDailyRequirement": "领取后新增一篇对应今天行程日期且有内容的日记，或一笔今天记录的有效支出。每天每个行程一次，奖励不随金额增加。",
+  "passportReflectionRequirement": "领取后，把此已结束行程的待办或行李保存为锦囊，并写下一条有用的经验。每个行程一次；复制的行程须先获得自己的准备或每日记录奖励。",
+  "passportWeeklyRequirement": "领取后新建一个实用锦囊，或实质修改已有锦囊。无需行程，每周一次；重复保存相同内容不计入。",
+  "passportReward": "基础 {base} XP · 按时完成额外 {bonus} XP",
+  "@passportReward": {
+    "placeholders": {
+      "base": {
+        "type": "int"
+      },
+      "bonus": {
+        "type": "int"
+      }
+    }
+  },
+  "passportBaseReward": "完成可获得 {xp} XP",
+  "@passportBaseReward": {
+    "placeholders": {
+      "xp": {
+        "type": "int"
+      }
+    }
+  },
+  "passportDeadline": "期限：{date}",
+  "@passportDeadline": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "passportPreparationConsequence": "逾期只失去本次额外奖励，之后完成仍可获得基础经验。修改行程日期不会延长期限。",
+  "passportPreparationLate": "已过期限：仍可完成并获得基础经验，本次额外奖励不再发放。",
+  "passportReflectionConsequence": "复盘没有期限，准备好时再记录。已有经验不会减少。",
+  "passportPeriodConsequence": "本期到期后未完成的奖励不再发放，下个周期可重新领取。已有经验不受影响。",
+  "passportTargetProgress": "固定目标已完成 {done} / {total}",
+  "@passportTargetProgress": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "passportSourceMissing": "原行程已移除，恢复行程后可继续。已有荣誉保留。",
+  "passportAccept": "自愿领取",
+  "passportResume": "继续原挑战",
+  "passportCancelChallenge": "取消挑战",
+  "passportAcceptUnavailable": "挑战已变化或本期已结束，请查看最新状态后重试。",
+  "passportSaveReflection": "整理为锦囊",
+  "passportCreateKit": "新建锦囊",
+  "passportEditKit": "编辑锦囊",
+  "passportKitsHint": "把常用准备与旅行经验留给下次出发。行程模板与行李模板仍可免费使用。",
+  "passportNoKits": "还没有个人锦囊。即使暂不出游，也可以整理一份。",
+  "passportKitCounts": "{todos} 项待办 · {packing} 项行李",
+  "@passportKitCounts": {
+    "placeholders": {
+      "todos": {
+        "type": "int"
+      },
+      "packing": {
+        "type": "int"
+      }
+    }
+  },
+  "passportApplyKit": "应用到行程",
+  "passportDeleteKit": "删除锦囊",
+  "passportDeleteKitConfirm": "删除“{name}”？已经获得的经验、印章和行程中的项目会保留。",
+  "@passportDeleteKitConfirm": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "passportKitNeedsTrip": "请先创建另一个尚未结束的行程，再应用此锦囊。",
+  "passportApplyKitHint": "选择行程后，将添加全新的未完成待办和行李，不复制支出、日记或完成状态。",
+  "passportKitApplied": "已添加为新的未完成项目",
+  "passportKitApplyUnavailable": "锦囊或行程已变化，无法应用，请重新选择。",
+  "passportKitEditorHint": "按行填写可复用的待办与行李，至少填写一项。保存本身不会自动领取挑战。",
+  "passportReflectionEditorHint": "内容来自原行程，请补充一条值得留给下次旅行的经验。",
+  "passportKitName": "锦囊名称",
+  "passportKitNameRequired": "请填写锦囊名称",
+  "passportKitTodos": "待办事项",
+  "passportKitPacking": "行李物品",
+  "passportKitOnePerLine": "每行一项",
+  "passportKitLesson": "旅行经验",
+  "passportKitLessonRequired": "请写下一条旅行经验",
+  "passportKitNeedsItems": "请至少填写一项待办或行李",
+  "passportKitSaveFailed": "未能保存：请检查锦囊内容以及原行程是否仍存在。",
+  "passportKitSaved": "锦囊已保存",
+  "passportCoversHint": "下方可预览所有封面。经验达到要求后可自由切换，不消耗经验。",
+  "passportCoverUnlocked": "已解锁",
+  "passportCoverLocked": "累计 {xp} XP 解锁",
+  "@passportCoverLocked": {
+    "placeholders": {
+      "xp": {
+        "type": "int"
+      }
+    }
+  },
+  "passportUseCover": "使用封面",
+  "passportCoverUsed": "正在使用",
+  "passportCoverUnavailable": "该封面尚未解锁，请查看最新经验。",
+  "passportCopySummary": "复制护照分享摘要",
+  "passportShareSummary": "我的 Tripwise 旅行护照\nLv. {level} · {xp} XP\n{stamps} 枚印章 · {kits} 份个人锦囊\n封面：{cover}\n把真实准备与旅行经验，留给下一次出发。",
+  "@passportShareSummary": {
+    "placeholders": {
+      "level": {
+        "type": "int"
+      },
+      "xp": {
+        "type": "int"
+      },
+      "stamps": {
+        "type": "int"
+      },
+      "kits": {
+        "type": "int"
+      },
+      "cover": {
+        "type": "String"
+      }
+    }
+  },
+  "passportSummaryCopied": "护照摘要已复制，可粘贴分享",
+  "passportHistoryHint": "这里只记录实际领取和完成的挑战，不会从过去的行程虚构成长记录。",
+  "passportNoHistory": "尚未领取挑战，成长记录为空。",
+  "passportStatusActive": "进行中",
+  "passportStatusCancelled": "已取消",
+  "passportStatusCompleted": "已完成",
+  "passportStatusExpired": "本期已结束",
+  "passportHistoryStatus": "{status} · 已获 {xp} XP",
+  "@passportHistoryStatus": {
+    "placeholders": {
+      "status": {
+        "type": "String"
+      },
+      "xp": {
+        "type": "int"
+      }
+    }
+  },
+  "passportArchivedTrip": "已移除的行程"
 }

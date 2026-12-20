@@ -98,11 +98,31 @@ IconData milestoneKindIcon(MilestoneKind kind) {
   }
 }
 
+/// Keep the order aligned with the existing detail tabs.
+enum TripDetailSection {
+  itinerary,
+  attractions,
+  reservations,
+  bookings,
+  todos,
+  packing,
+  budget,
+  journal,
+  preparation,
+  documents,
+  memories,
+}
+
 /// 行程详情:行程单(按天)、预订、待办、行李、预算、日记 + 同行人。
 class TripDetailPage extends StatelessWidget {
-  const TripDetailPage({required this.tripId, super.key});
+  const TripDetailPage({
+    required this.tripId,
+    this.initialSection = TripDetailSection.itinerary,
+    super.key,
+  });
 
   final String tripId;
+  final TripDetailSection initialSection;
 
   @override
   Widget build(BuildContext context) {
@@ -120,7 +140,8 @@ class TripDetailPage extends StatelessWidget {
       );
     }
     return DefaultTabController(
-      length: 11,
+      length: TripDetailSection.values.length,
+      initialIndex: initialSection.index,
       child: Scaffold(
         appBar: AppBar(
           title: Tooltip(
@@ -2571,11 +2592,26 @@ class _JournalTab extends StatelessWidget {
 
   Future<void> _addDialog(BuildContext context, Trip trip) async {
     final AppRepository repo = AppScope.of(context);
+    final DateTime now = repo.growthNow;
+    // Subtract calendar components in UTC so DST changes cannot shift the day.
+    final int todayIndex = DateTime.utc(now.year, now.month, now.day)
+        .difference(
+          DateTime.utc(
+            trip.startDate.year,
+            trip.startDate.month,
+            trip.startDate.day,
+          ),
+        )
+        .inDays;
     final (int, String?, String, Mood)? input =
         await showDialog<(int, String?, String, Mood)>(
           context: context,
-          builder: (BuildContext context) =>
-              _JournalDialog(dayCount: trip.dayCount),
+          builder: (BuildContext context) => _JournalDialog(
+            dayCount: trip.dayCount,
+            initialDayIndex: todayIndex >= 0 && todayIndex < trip.dayCount
+                ? todayIndex
+                : 0,
+          ),
         );
     if (input == null) return;
     repo.addJournalEntry(
@@ -2677,9 +2713,10 @@ class _JournalTab extends StatelessWidget {
 }
 
 class _JournalDialog extends StatefulWidget {
-  const _JournalDialog({required this.dayCount});
+  const _JournalDialog({required this.dayCount, required this.initialDayIndex});
 
   final int dayCount;
+  final int initialDayIndex;
 
   @override
   State<_JournalDialog> createState() => _JournalDialogState();
@@ -2688,9 +2725,15 @@ class _JournalDialog extends StatefulWidget {
 class _JournalDialogState extends State<_JournalDialog> {
   final TextEditingController _titleController = TextEditingController();
   final TextEditingController _textController = TextEditingController();
-  int _dayIndex = 0;
+  late int _dayIndex;
   Mood _mood = Mood.happy;
   String? _errorText;
+
+  @override
+  void initState() {
+    super.initState();
+    _dayIndex = widget.initialDayIndex;
+  }
 
   @override
   void dispose() {

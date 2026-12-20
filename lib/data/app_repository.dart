@@ -6,6 +6,9 @@ import 'package:flutter/foundation.dart';
 
 import '../models/data_transfer_failure.dart';
 import '../models/models.dart';
+import '../models/travel_growth.dart';
+import '../services/ai_service.dart';
+import '../services/travel_growth_service.dart';
 import '../services/trip_finance_service.dart';
 import '../services/storage_bridge.dart';
 import '../services/recycle_bin_service.dart';
@@ -17,7 +20,7 @@ import 'seed_data.dart';
 /// ohos 上通过 StorageBridge 写入沙箱文件;其他平台退化为内存模式。
 /// 首次启动为空数据,不预置任何示例行程。
 class AppRepository extends ChangeNotifier {
-  AppRepository() {
+  AppRepository({DateTime Function()? clock}) : _clock = clock ?? DateTime.now {
     _destinations = List<Destination>.of(kDestinations);
   }
 
@@ -26,6 +29,8 @@ class AppRepository extends ChangeNotifier {
   final StorageBridge _storage = StorageBridge.instance;
   final RecycleBinService _recycleBin = RecycleBinService();
   final Random _random = Random();
+  final DateTime Function() _clock;
+  TravelGrowthState _travelGrowth = TravelGrowthState();
 
   late final List<Destination> _destinations;
   List<Trip> _trips = <Trip>[];
@@ -39,6 +44,11 @@ class AppRepository extends ChangeNotifier {
   Future<void> _persistQueue = Future<void>.value();
 
   bool get loaded => _loaded;
+  TravelGrowthState get travelGrowth => _travelGrowth;
+  DateTime get growthNow => _clock();
+  Future<void> flushPersistence() => _persistQueue;
+  List<TravelChallenge> get growthChallenges =>
+      TravelGrowthService.challenges(_travelGrowth, _trips, _clock());
   bool get persisted => _persisted;
   List<Trip> get trips => List<Trip>.unmodifiable(_trips);
   List<RecycledTrip> get recycledTrips =>
@@ -73,6 +83,164 @@ class AppRepository extends ChangeNotifier {
     if (_remindersEnabled == enabled) return;
     _remindersEnabled = enabled;
     _notifyAndPersist();
+  }
+
+  bool acceptGrowthChallenge(String challengeId) {
+    final TravelGrowthState? next = TravelGrowthService.accept(
+      _travelGrowth,
+      _trips,
+      challengeId,
+      _clock(),
+    );
+    if (next == null) return false;
+    _travelGrowth = next;
+    _notifyAndPersist();
+    return true;
+  }
+
+  bool cancelGrowthChallenge(String challengeId) {
+    final int index = _travelGrowth.challenges.indexWhere(
+      (TravelChallenge item) =>
+          item.id == challengeId &&
+          item.status == TravelChallengeStatus.active &&
+          !TravelGrowthService.isExpired(item, _clock()),
+    );
+    if (index < 0) return false;
+    final List<TravelChallenge> challenges = List<TravelChallenge>.of(
+      _travelGrowth.challenges,
+    );
+    challenges[index] = challenges[index].copyWith(
+      status: TravelChallengeStatus.cancelled,
+    );
+    _travelGrowth = _travelGrowth.copyWith(challenges: challenges);
+    _notifyAndPersist();
+    return true;
+  }
+
+  bool selectPassportCover(PassportCover cover) {
+    if (!_travelGrowth.isCoverUnlocked(cover)) return false;
+    if (_travelGrowth.selectedCover == cover) return true;
+    _travelGrowth = _travelGrowth.copyWith(selectedCover: cover);
+    _notifyAndPersist();
+    return true;
+  }
+
+  TravelKit? kitDraftFromTrip(String tripId) {
+    final Trip? trip = tripById(tripId);
+    if (trip == null || (trip.todos.isEmpty && trip.packing.isEmpty)) {
+      return null;
+    }
+    return TravelKit(
+      id: '',
+      name: trip.title,
+      todos: _kitLines(trip.todos.map((Todo item) => item.title)),
+      packing: _kitLines(trip.packing.map((PackItem item) => item.name)),
+      lesson: '',
+      sourceTripId: trip.id,
+      updatedAt: _clock(),
+    );
+  }
+
+  TravelKit? saveTravelKit({
+    String? id,
+    required String name,
+    required List<String> todos,
+    required List<String> packing,
+    required String lesson,
+    String? sourceTripId,
+  }) {
+    final List<String> cleanTodos = _kitLines(todos);
+    final List<String> cleanPacking = _kitLines(packing);
+    if (name.trim().isEmpty || (cleanTodos.isEmpty && cleanPacking.isEmpty)) {
+      return null;
+    }
+    TravelKit? previous;
+    if (id != null && id.isNotEmpty) {
+      for (final TravelKit kit in _travelGrowth.kits) {
+        if (kit.id == id) previous = kit;
+      }
+      if (previous == null) return null;
+      // The source belongs to the kit; changing it cannot manufacture a reflection.
+      sourceTripId = previous.sourceTripId;
+    }
+    final Trip? source = sourceTripId == null ? null : tripById(sourceTripId);
+    if (previous == null &&
+        sourceTripId != null &&
+        (source == null ||
+            !TravelGrowthService.day(
+              _clock(),
+            ).isAfter(TravelGrowthService.day(source.endDate)))) {
+      return null;
+    }
+    final TravelKit kit = TravelKit(
+      id: previous?.id ?? _newId(),
+      name: name.trim(),
+      todos: cleanTodos,
+      packing: cleanPacking,
+      lesson: lesson.trim(),
+      sourceTripId: sourceTripId,
+      updatedAt: _clock(),
+    );
+    _travelGrowth = TravelGrowthService.kitSaved(
+      _travelGrowth,
+      kit,
+      source,
+      _clock(),
+    );
+    _notifyAndPersist();
+    return kit;
+  }
+
+  bool deleteTravelKit(String kitId) {
+    if (!_travelGrowth.kits.any((TravelKit kit) => kit.id == kitId)) {
+      return false;
+    }
+    _travelGrowth = _travelGrowth.copyWith(
+      kits: _travelGrowth.kits
+          .where((TravelKit kit) => kit.id != kitId)
+          .toList(),
+    );
+    _notifyAndPersist();
+    return true;
+  }
+
+  bool applyTravelKit(String kitId, String tripId) {
+    final Trip? trip = tripById(tripId);
+    TravelKit? kit;
+    for (final TravelKit item in _travelGrowth.kits) {
+      if (item.id == kitId) kit = item;
+    }
+    if (trip == null ||
+        kit == null ||
+        kit.sourceTripId == trip.id ||
+        TravelGrowthService.day(
+          _clock(),
+        ).isAfter(TravelGrowthService.day(trip.endDate))) {
+      return false;
+    }
+    trip.todos.addAll(
+      kit.todos.map((String text) => Todo(id: _newId(), title: text)),
+    );
+    trip.packing.addAll(
+      kit.packing.map((String text) => PackItem(id: _newId(), name: text)),
+    );
+    _notifyAndPersist();
+    return true;
+  }
+
+  static List<String> _kitLines(Iterable<String> lines) => lines
+      .map((String value) => value.trim())
+      .where((String value) => value.isNotEmpty)
+      .toSet()
+      .toList();
+
+  void _recordGrowthPreparation(Trip trip, String target) {
+    _travelGrowth = TravelGrowthService.preparationCompleted(
+      _travelGrowth,
+      trip,
+      target,
+      _clock(),
+    );
   }
 
   // ---------- 查询 ----------
@@ -229,7 +397,7 @@ class AppRepository extends ChangeNotifier {
     return null;
   }
 
-  /// 最近一个尚未出发(或今天出发)的行程。
+  /// 最早开始的未结束行程，优先展示进行中的行程。
   Trip? get nextUpcomingTrip {
     final List<Trip> upcoming = List<Trip>.of(upcomingTrips);
     if (upcoming.isEmpty) return null;
@@ -238,10 +406,10 @@ class AppRepository extends ChangeNotifier {
   }
 
   List<Trip> get upcomingTrips =>
-      _trips.where((Trip t) => t.endDate.isBefore(_today) == false).toList();
+      _trips.where((Trip t) => t.status != TripStatus.ended).toList();
 
   List<Trip> get pastTrips =>
-      _trips.where((Trip t) => t.endDate.isBefore(_today)).toList();
+      _trips.where((Trip t) => t.status == TripStatus.ended).toList();
 
   DateTime get _today => DateTime.now().withoutTime();
 
@@ -316,6 +484,36 @@ class AppRepository extends ChangeNotifier {
     trip.packing
       ..clear()
       ..addAll(_packingFromTemplate());
+    _trips.add(trip);
+    _notifyAndPersist();
+    return trip;
+  }
+
+  /// Persists a validated model-generated itinerary as ordinary local data.
+  Trip? createTripFromGeneratedItinerary(GeneratedItinerary itinerary) {
+    if (!itinerary.isValid) return null;
+    final DateTime start = _defaultStartDate().withoutTime();
+    final Trip trip = Trip(
+      id: _newId(),
+      title: itinerary.title,
+      destination: itinerary.destination,
+      startDate: start,
+      endDate: start.add(Duration(days: itinerary.days.length - 1)),
+      note: itinerary.overview,
+      activities: <Activity>[
+        for (final GeneratedItineraryDay day in itinerary.days)
+          for (final GeneratedActivity item in day.activities)
+            Activity(
+              id: _newId(),
+              dayIndex: day.dayIndex,
+              title: item.title,
+              time: item.time,
+              type: item.type,
+              note: item.note,
+            ),
+      ],
+      packing: _packingFromTemplate(),
+    );
     _trips.add(trip);
     _notifyAndPersist();
     return trip;
@@ -547,7 +745,13 @@ class AppRepository extends ChangeNotifier {
     final Trip? trip = tripById(tripId);
     if (trip == null) return;
     for (final TripMilestone milestone in trip.milestones) {
-      if (milestone.id == milestoneId) milestone.done = !milestone.done;
+      if (milestone.id == milestoneId) {
+        milestone.done = !milestone.done;
+        if (milestone.done) {
+          _recordGrowthPreparation(trip, 'milestone:$milestoneId');
+        }
+        break;
+      }
     }
     _notifyAndPersist();
   }
@@ -934,7 +1138,11 @@ class AppRepository extends ChangeNotifier {
     final Trip? trip = tripById(tripId);
     if (trip == null) return;
     for (final Todo t in trip.todos) {
-      if (t.id == todoId) t.done = !t.done;
+      if (t.id == todoId) {
+        t.done = !t.done;
+        if (t.done) _recordGrowthPreparation(trip, 'todo:$todoId');
+        break;
+      }
     }
     _notifyAndPersist();
   }
@@ -977,7 +1185,11 @@ class AppRepository extends ChangeNotifier {
     final Trip? trip = tripById(tripId);
     if (trip == null) return;
     for (final PackItem p in trip.packing) {
-      if (p.id == itemId) p.done = !p.done;
+      if (p.id == itemId) {
+        p.done = !p.done;
+        if (p.done) _recordGrowthPreparation(trip, 'packing:$itemId');
+        break;
+      }
     }
     _notifyAndPersist();
   }
@@ -1040,6 +1252,11 @@ class AppRepository extends ChangeNotifier {
     );
     if (!TripFinanceService.isValidExpense(expense)) return;
     trip.expenses.add(expense);
+    _travelGrowth = TravelGrowthService.recordAdded(
+      _travelGrowth,
+      trip,
+      _clock(),
+    );
     _notifyAndPersist();
   }
 
@@ -1354,6 +1571,10 @@ class AppRepository extends ChangeNotifier {
         mood: mood,
       ),
     );
+    final DateTime now = _clock();
+    if (dayIndex == _calendarDayOffset(trip.startDate, now)) {
+      _travelGrowth = TravelGrowthService.recordAdded(_travelGrowth, trip, now);
+    }
     _notifyAndPersist();
   }
 
@@ -1446,6 +1667,7 @@ class AppRepository extends ChangeNotifier {
       'templates': _templates.map((TripTemplate t) => t.toJson()).toList(),
       'favorites': _favoriteIds.toList(),
       'remindersEnabled': _remindersEnabled,
+      'travelGrowth': _travelGrowth.toJson(),
     };
     return pretty
         ? const JsonEncoder.withIndent('  ').convert(payload)
@@ -1463,6 +1685,13 @@ class AppRepository extends ChangeNotifier {
       final dynamic rawTemplates = decoded['templates'];
       final dynamic rawFavorites = decoded['favorites'];
       final dynamic rawPlaces = decoded['places'];
+      if (decoded.containsKey('travelGrowth') &&
+          decoded['travelGrowth'] == null) {
+        return DataTransferFailure.invalidBackupData;
+      }
+      TravelGrowthState importedGrowth = TravelGrowthState.fromJson(
+        decoded['travelGrowth'],
+      );
       if (rawTrips is! List<dynamic> || rawFavorites is! List<dynamic>) {
         return DataTransferFailure.missingBackupData;
       }
@@ -1541,9 +1770,14 @@ class AppRepository extends ChangeNotifier {
         ...importedTrips,
         ...importedTemplates.map((TripTemplate template) => template.snapshot),
       ]);
+      importedGrowth = TravelGrowthService.inferSources(importedGrowth, <Trip>[
+        ...importedTemplates.map((TripTemplate template) => template.snapshot),
+        ...importedTrips,
+      ]);
       _trips = importedTrips;
       _templates = importedTemplates;
       _places = importedPlaces;
+      _travelGrowth = importedGrowth;
       if (rawReminders is bool) _remindersEnabled = rawReminders;
       _favoriteIds
         ..clear()
@@ -1577,6 +1811,10 @@ class AppRepository extends ChangeNotifier {
       _normalizeGlobalPlaceReferences(importedPlaces, <Trip>[trip]);
       _places = importedPlaces;
       _trips.add(trip);
+      _travelGrowth = TravelGrowthService.inferSources(_travelGrowth, <Trip>[
+        ..._recycledTrips.map((RecycledTrip item) => item.trip),
+        ..._trips,
+      ]);
       _notifyAndPersist();
       return null;
     } on FormatException {
@@ -1586,7 +1824,7 @@ class AppRepository extends ChangeNotifier {
     }
   }
 
-  /// 清空旅程、共享地点、模板与收藏(保留目的地库;不影响登录账号)。
+  /// 清空旅程、共享地点、模板与收藏,保留旅行护照、经验包、回收站与账号。
   Future<void> clearAll() async {
     _trips = <Trip>[];
     _templates = <TripTemplate>[];
@@ -1600,10 +1838,18 @@ class AppRepository extends ChangeNotifier {
     bool canCleanImages = false;
     if (content == null || content.isEmpty) {
       _trips = <Trip>[];
+      _travelGrowth = TravelGrowthState();
     } else {
       try {
         final Map<String, dynamic> decoded =
             jsonDecode(content) as Map<String, dynamic>;
+        if (decoded.containsKey('travelGrowth') &&
+            decoded['travelGrowth'] == null) {
+          throw const FormatException('Invalid travel passport');
+        }
+        TravelGrowthState loadedGrowth = TravelGrowthState.fromJson(
+          decoded['travelGrowth'],
+        );
         final List<Trip> loadedTrips =
             ((decoded['trips'] as List<dynamic>? ?? <dynamic>[]))
                 .map((dynamic j) => Trip.fromJson(j as Map<String, dynamic>))
@@ -1631,9 +1877,14 @@ class AppRepository extends ChangeNotifier {
           ...loadedTrips,
           ...loadedTemplates.map((TripTemplate template) => template.snapshot),
         ]);
+        loadedGrowth = TravelGrowthService.inferSources(loadedGrowth, <Trip>[
+          ...loadedTemplates.map((TripTemplate template) => template.snapshot),
+          ...loadedTrips,
+        ]);
         _trips = loadedTrips;
         _templates = loadedTemplates;
         _places = loadedPlaces;
+        _travelGrowth = loadedGrowth;
         _remindersEnabled = loadedReminders;
         _favoriteIds
           ..clear()
@@ -1641,7 +1892,7 @@ class AppRepository extends ChangeNotifier {
         _persisted = true;
         canCleanImages = true;
       } catch (_) {
-        _trips = <Trip>[];
+        // Keep the previous state intact when any part of the saved payload fails.
       }
     }
     try {
@@ -1880,6 +2131,12 @@ class AppRepository extends ChangeNotifier {
       }
     }
     _trips.add(copy);
+    _travelGrowth = _travelGrowth.copyWith(
+      tripSources: <String, String>{
+        ..._travelGrowth.tripSources,
+        copy.id: TravelGrowthService.sourceFor(_travelGrowth, source.id),
+      },
+    );
     _notifyAndPersist();
     return copy;
   }

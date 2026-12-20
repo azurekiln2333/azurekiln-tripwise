@@ -158,8 +158,15 @@ String tripDateRange(Trip trip, {String? localeName}) {
 }
 
 String countdownLabel(Trip trip, AppLocalizations l10n) {
+  switch (trip.status) {
+    case TripStatus.ongoing:
+      return l10n.commonTripOngoing;
+    case TripStatus.ended:
+      return l10n.commonTripEnded;
+    case TripStatus.upcoming:
+      break;
+  }
   final int days = trip.daysUntilStart;
-  if (days < 0) return l10n.commonTripEnded;
   if (days == 0) return l10n.commonTripLeavesToday;
   if (days == 1) return l10n.commonTripLeavesTomorrow;
   return l10n.commonTripLeavesInDays(days);

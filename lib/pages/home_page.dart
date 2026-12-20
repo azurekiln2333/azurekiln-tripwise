@@ -58,20 +58,14 @@ class _HomePageState extends State<HomePage> {
       slivers: [
         SliverAppBar(
           automaticallyImplyLeading: false,
-          floating: true,
+          pinned: true,
           titleSpacing: 20,
-          title: Row(
-            children: [
-              Icon(Icons.navigation, color: colors.primary, size: 26),
-              const SizedBox(width: 8),
-              Text(
-                l10n.appTitle,
-                style: text.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: colors.onSurface,
-                ),
-              ),
-            ],
+          title: Text(
+            l10n.appTitle,
+            style: text.titleLarge?.copyWith(
+              fontWeight: FontWeight.w700,
+              color: colors.onSurface,
+            ),
           ),
         ),
         SliverPadding(
@@ -88,23 +82,27 @@ class _HomePageState extends State<HomePage> {
               Text(
                 nextTrip == null
                     ? l10n.homeExplorePrompt
+                    : nextTrip.status == TripStatus.ongoing
+                    ? l10n.homeTripOngoing(nextTrip.title)
                     : l10n.homeDepartureCountdown(
                         nextTrip.title,
                         nextTrip.daysUntilStart,
                       ),
                 style: text.bodyLarge?.copyWith(color: colors.onSurfaceVariant),
               ),
-              const SizedBox(height: 26),
-              SectionHeading(
-                title: l10n.homeTravelTips,
+              const SizedBox(height: 20),
+              _TipCard(
+                label: l10n.homeTravelTips,
                 actionLabel: l10n.homeNextTip,
-                onAction: () => setState(() => _tipIndex = _tipIndex + 1),
+                title: tip.$1,
+                message: tip.$2,
+                onNext: () => setState(() => _tipIndex = _tipIndex + 1),
               ),
-              const SizedBox(height: 12),
-              _TipCard(title: tip.$1, message: tip.$2),
               const SizedBox(height: 26),
               SectionHeading(
-                title: l10n.homeUpcomingTrips,
+                title: nextTrip?.status == TripStatus.ongoing
+                    ? l10n.homeCurrentTrip
+                    : l10n.homeUpcomingTrips,
                 actionLabel: l10n.homeAllTrips,
                 onAction: widget.onOpenTrips,
               ),
@@ -315,7 +313,7 @@ class _TodayActionCard extends StatelessWidget {
     final DateTime today = DateTime.now().withoutTime();
     Trip? active;
     for (final Trip trip in repo.trips) {
-      if (!trip.startDate.isAfter(today) && !trip.endDate.isBefore(today)) {
+      if (trip.statusOn(today) == TripStatus.ongoing) {
         active = trip;
         break;
       }
@@ -448,6 +446,7 @@ class _OverviewRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
     final Trip? next = repo.nextUpcomingTrip;
+    final bool ongoing = next?.status == TripStatus.ongoing;
     return Row(
       children: [
         Expanded(
@@ -455,9 +454,13 @@ class _OverviewRow extends StatelessWidget {
             icon: Icons.flight_takeoff_outlined,
             value: next == null
                 ? l10n.homeNoTripValue
+                : ongoing
+                ? l10n.commonTripOngoing
                 : l10n.homeDaysUntilDeparture(next.daysUntilStart),
             label: next == null
                 ? l10n.homeNoTripLabel
+                : ongoing
+                ? l10n.homeCurrentTrip
                 : l10n.homeUntilNextDeparture,
           ),
         ),
@@ -608,11 +611,21 @@ class _QuickAction extends StatelessWidget {
   }
 }
 
+/// Compact travel tip card that owns its section label and the next-tip action.
 class _TipCard extends StatelessWidget {
-  const _TipCard({required this.title, required this.message});
+  const _TipCard({
+    required this.label,
+    required this.actionLabel,
+    required this.title,
+    required this.message,
+    required this.onNext,
+  });
 
+  final String label;
+  final String actionLabel;
   final String title;
   final String message;
+  final VoidCallback onNext;
 
   @override
   Widget build(BuildContext context) {
@@ -620,27 +633,64 @@ class _TipCard extends StatelessWidget {
     final TextTheme text = Theme.of(context).textTheme;
     return Card(
       color: colors.tertiaryContainer,
-      child: ListTile(
-        contentPadding: const EdgeInsets.fromLTRB(16, 10, 10, 10),
-        leading: Icon(
-          Icons.lightbulb_outline,
-          color: colors.onTertiaryContainer,
-        ),
-        title: Text(
-          title,
-          style: text.titleSmall?.copyWith(
-            color: colors.onTertiaryContainer,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-        subtitle: Padding(
-          padding: const EdgeInsets.only(top: 5),
-          child: Text(
-            message,
-            style: text.bodySmall?.copyWith(
-              color: colors.onTertiaryContainer.withValues(alpha: .78),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 6, 4, 8),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.lightbulb_outline,
+                        size: 15,
+                        color: colors.onTertiaryContainer.withValues(alpha: .8),
+                      ),
+                      const SizedBox(width: 4),
+                      Flexible(
+                        child: Text(
+                          label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: text.labelMedium?.copyWith(
+                            color: colors.onTertiaryContainer.withValues(
+                              alpha: .8,
+                            ),
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    title,
+                    style: text.titleSmall?.copyWith(
+                      color: colors.onTertiaryContainer,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    message,
+                    style: text.bodySmall?.copyWith(
+                      color: colors.onTertiaryContainer.withValues(alpha: .78),
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
+            IconButton(
+              onPressed: onNext,
+              tooltip: actionLabel,
+              icon: const Icon(Icons.autorenew),
+              iconSize: 20,
+              visualDensity: VisualDensity.compact,
+              color: colors.onTertiaryContainer,
+            ),
+          ],
         ),
       ),
     );

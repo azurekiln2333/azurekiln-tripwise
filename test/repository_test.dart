@@ -6,6 +6,7 @@ import 'package:tripwise/data/app_repository.dart';
 import 'package:tripwise/l10n/app_localizations_zh.dart';
 import 'package:tripwise/models/data_transfer_failure.dart';
 import 'package:tripwise/models/models.dart';
+import 'package:tripwise/services/ai_service.dart';
 import 'package:tripwise/services/trip_finance_service.dart';
 import 'package:tripwise/services/trip_planner_service.dart';
 import 'package:tripwise/services/trip_share_service.dart';
@@ -54,6 +55,58 @@ void main() {
       expect(trip.packing, isNotEmpty);
     },
   );
+
+  test('create model itinerary persists a valid draft atomically', () async {
+    final AppRepository repo = AppRepository();
+    await repo.load();
+    final GeneratedItinerary draft = GeneratedItinerary(
+      destination: '京都',
+      title: '京都慢游',
+      overview: '按街区安排，留出休息时间。',
+      model: 'example-model',
+      days: <GeneratedItineraryDay>[
+        GeneratedItineraryDay(
+          dayIndex: 0,
+          activities: <GeneratedActivity>[
+            const GeneratedActivity(
+              title: '锦市场',
+              time: '10:00',
+              type: ActivityType.sightseeing,
+            ),
+          ],
+        ),
+      ],
+    );
+
+    final Trip? created = repo.createTripFromGeneratedItinerary(draft);
+    expect(created, isNotNull);
+    expect(created!.title, '京都慢游');
+    expect(created.destination, '京都');
+    expect(created.activities.single.title, '锦市场');
+    expect(created.activities.single.type, ActivityType.sightseeing);
+    expect(created.dayCount, 1);
+
+    final GeneratedItinerary invalid = GeneratedItinerary(
+      destination: '京都',
+      title: '无效行程',
+      overview: '天数序号不连续。',
+      model: 'example-model',
+      days: <GeneratedItineraryDay>[
+        GeneratedItineraryDay(
+          dayIndex: 1,
+          activities: <GeneratedActivity>[
+            const GeneratedActivity(
+              title: '清水寺',
+              type: ActivityType.sightseeing,
+            ),
+          ],
+        ),
+      ],
+    );
+    final int countBeforeInvalidDraft = repo.trips.length;
+    expect(repo.createTripFromGeneratedItinerary(invalid), isNull);
+    expect(repo.trips, hasLength(countBeforeInvalidDraft));
+  });
 
   test('budget and expense accounting', () async {
     final AppRepository repo = AppRepository();

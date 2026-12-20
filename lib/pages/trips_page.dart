@@ -313,7 +313,7 @@ class _TripCard extends StatelessWidget {
     final AppLocalizations l10n = AppLocalizations.of(context);
     final ColorScheme colors = Theme.of(context).colorScheme;
     final TextTheme text = Theme.of(context).textTheme;
-    final bool past = trip.endDate.isBefore(DateTime.now());
+    final bool past = trip.status == TripStatus.ended;
     final double progress = trip.activities.isEmpty
         ? 0
         : trip.doneActivityCount / trip.activities.length;

@@ -66,6 +66,7 @@ void main() {
     expect(find.textContaining('林然'), findsNothing);
     expect(find.textContaining('京都春日漫游'), findsNothing);
     expect(find.text('旅行智能体'), findsNothing);
+    expect(find.text('智能生成行程'), findsNothing);
   });
 
   testWidgets('navigation switches between sections', (
@@ -93,7 +94,12 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('AI 生成行程'));
     await tester.pumpAndSettle();
-    expect(find.text('旅行智能体'), findsWidgets);
+    // R5: the generation screen is titled 智能生成行程, not 旅行智能体.
+    expect(find.text('智能生成行程'), findsWidgets);
+    expect(find.text('旅行智能体'), findsNothing);
+    // R6: no top status strip and no Xiaoyi launch action on this page.
+    expect(find.byIcon(Icons.open_in_new), findsNothing);
+    expect(find.text('正在检查模型服务'), findsNothing);
 
     await tester.enterText(find.byType(TextField), '规划大理3天');
     await tester.tap(find.byIcon(Icons.arrow_upward));

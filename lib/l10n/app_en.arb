@@ -172,6 +172,9 @@
   "homeExplorePrompt": "Ready for your next adventure?",
   "homeDepartureCountdown": "{days, plural, one{# day until {tripTitle}} other{# days until {tripTitle}}}",
   "@homeDepartureCountdown": { "placeholders": { "tripTitle": {}, "days": { "type": "int" } } },
+  "homeTripOngoing": "{tripTitle} is in progress",
+  "@homeTripOngoing": { "placeholders": { "tripTitle": {} } },
+  "homeCurrentTrip": "Current trip",
   "homeSearchHint": "Search destinations, sights, or trips",
   "homeUpcomingTrips": "Upcoming trips",
   "homeAllTrips": "All trips",
@@ -325,7 +328,7 @@
   "profileLoginSubtitle": "Sign in with Huawei ID",
   "profileSettingsSubtitle": "About, feedback, and data import or export",
   "profileClearDataTitle": "Clear data",
-  "profileClearDataContent": "This permanently deletes all trips, shared places, trip templates, favorites, and their local images. Continue?",
+  "profileClearDataContent": "This permanently deletes all trips, shared places, trip templates, favorites, and their local images. Your passport, earned XP, stamps, personal kits, account, and recycle bin are kept. Continue?",
   "profileClearDataAction": "Clear",
   "profileDataCleared": "Local trip data cleared",
   "profileStatVisitedDestinations": "Destinations visited",
@@ -430,7 +433,7 @@
   "settingsLocalStorageTitle": "Local storage",
   "settingsStorageSaved": "Saved in the device sandbox",
   "settingsStorageMemory": "Currently using in-memory storage",
-  "agentWelcome": "Hi, I’m Tripwise’s travel assistant. Tell me your destination, trip length, or preferences and I’ll help plan it. Save the result to My Trips with one tap",
+  "agentWelcome": "Tell me your destination, trip length, or preferences and I will help plan your itinerary. Save the result to My Trips with one tap.",
   "agentDefaultPrompt": "Help me plan a trip",
   "agentNativeUnavailable": "Xiaoyi’s native assistant is not configured on this device",
   "agentPackingGenerated": "Packing list for “{template}” created. View it in trip details",
@@ -441,11 +444,18 @@
   "agentPreparationGenerated": "Departure checklist created. View it in the Preparation tab in trip details",
   "agentPaceComfortable": "Itinerary adjusted to a relaxed pace",
   "agentPaceCompact": "Itinerary adjusted to a packed pace",
-  "agentPageTitle": "Travel assistant",
+  "agentPageTitle": "Smart itinerary planner",
   "agentLaunchXiaoyiTooltip": "Launch Xiaoyi",
   "agentClearConversationTooltip": "Clear conversation",
   "agentNativeConnected": "Connected to Xiaoyi’s native assistant",
-  "agentLocalMode": "Local assistant mode · launch Xiaoyi with one tap",
+  "agentLocalMode": "Local knowledge mode",
+  "agentAiChecking": "Checking model service",
+  "agentAiConnected": "Model service: {model}",
+  "@agentAiConnected": { "placeholders": { "model": {} } },
+  "agentAiRequestFailed": "Model request failed. Check the service and try again.",
+  "agentAiItineraryIntro": "Model-generated itinerary for {destination}: {title}",
+  "@agentAiItineraryIntro": { "placeholders": { "destination": {}, "title": {} } },
+  "agentAiItineraryDisclaimer": "Suggested route. Verify locations and opening information before travel.",
   "agentInputHint": "Tell us about your travel plans",
   "agentSendMessage": "Send message",
   "agentPromptKyoto": "Plan four days in Kyoto (京都)",
@@ -453,6 +463,8 @@
   "agentPromptIcelandSeason": "When is the best time to visit Iceland (冰岛环岛)?",
   "agentPromptAutumnDestinations": "Suggest destinations for autumn",
   "agentActionCreateTrip": "Create trip",
+  "agentActionSaveGeneratedTrip": "Create trip for {destination}",
+  "@agentActionSaveGeneratedTrip": { "placeholders": { "destination": {} } },
   "agentActionCreateTripForDays": "Create a {days}-day {pace} itinerary for {destination}",
   "@agentActionCreateTripForDays": {
     "placeholders": {
@@ -476,6 +488,9 @@
   "agentActionComfortablePace": "Relaxed pace",
   "agentActionCompactPace": "Packed pace",
   "agentSourceLocal": "Local assistant",
+  "agentSourceRemoteModel": "Model: {model}",
+  "@agentSourceRemoteModel": { "placeholders": { "model": {} } },
+  "agentSourceRequestError": "Model request error",
   "agentSourceItineraryEngine": "Local itinerary engine",
   "agentSourcePackingEngine": "Local packing engine",
   "agentSourceDestinationCatalog": "Destination catalog",
@@ -574,6 +589,7 @@
   "commonDelete": "Delete",
   "commonNoActivities": "Nothing planned",
   "commonTripEnded": "Ended",
+  "commonTripOngoing": "In progress",
   "commonTripLeavesToday": "Departs today",
   "commonTripLeavesTomorrow": "Departs tomorrow",
   "commonTripLeavesInDays": "{days, plural, one{Departs in # day} other{Departs in # days}}",
@@ -1000,5 +1016,200 @@
   "transferShareTripInvalid": "The shared trip has an invalid destination or date range",
   "transferShareDuplicateTrip": "A trip with this ID already exists, so it was not imported",
   "transferShareInvalid": "The trip share bundle is invalid or corrupted",
-  "transferShareUnreadable": "The trip share bundle could not be read"
+  "transferShareUnreadable": "The trip share bundle could not be read",
+  "passportTitle": "Travel passport",
+  "passportCoverBlue": "Blue",
+  "passportCoverForest": "Forest",
+  "passportCoverSunset": "Sunset",
+  "passportLevel": "Lv. {level}",
+  "@passportLevel": {
+    "placeholders": {
+      "level": {
+        "type": "int"
+      }
+    }
+  },
+  "passportXp": "{xp} XP",
+  "@passportXp": {
+    "placeholders": {
+      "xp": {
+        "type": "int"
+      }
+    }
+  },
+  "passportNextLevel": "{xp} XP to your next level",
+  "@passportNextLevel": {
+    "placeholders": {
+      "xp": {
+        "type": "int"
+      }
+    }
+  },
+  "passportStartHint": "Grow through useful preparation and real memories",
+  "passportPreparation": "Ready for departure",
+  "passportDailyRecord": "Today’s travel record",
+  "passportReflection": "Travel reflection",
+  "passportWeeklyKit": "This week’s travel kit",
+  "passportLocalHint": "No sign-in needed. Your passport and kits stay on this device and are included in full backups.",
+  "passportStamps": "Earned stamps",
+  "passportNoStamps": "Complete an accepted challenge to earn your first stamp.",
+  "passportChallenges": "Challenges",
+  "passportKits": "Kits",
+  "passportCovers": "Covers",
+  "passportHistory": "History",
+  "passportVoluntaryHint": "Accept at your own pace. Inactivity, cancellation and missed deadlines never remove earned XP or limit existing features.",
+  "passportNoChallenges": "This period’s challenges are complete. You can still organize kits; new invitations arrive next period.",
+  "passportPreparationRequirement": "After accepting, complete these {count} unfinished preparation items. Targets are fixed: deleting items does not complete them, and adding items does not increase rewards.",
+  "@passportPreparationRequirement": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "passportDailyRequirement": "After accepting, add a meaningful journal entry for today’s trip day, or a valid expense recorded today. Once per trip per day; spending more never increases the reward.",
+  "passportReflectionRequirement": "After accepting, save this finished trip’s todo or packing items as a kit with a useful lesson. Once per trip. A copied trip must first earn its own preparation or daily record reward.",
+  "passportWeeklyRequirement": "After accepting, create a useful kit or meaningfully edit an existing one. No trip needed, once per week; saving identical content does not count.",
+  "passportReward": "Base {base} XP · On-time bonus {bonus} XP",
+  "@passportReward": {
+    "placeholders": {
+      "base": {
+        "type": "int"
+      },
+      "bonus": {
+        "type": "int"
+      }
+    }
+  },
+  "passportBaseReward": "Earn {xp} XP on completion",
+  "@passportBaseReward": {
+    "placeholders": {
+      "xp": {
+        "type": "int"
+      }
+    }
+  },
+  "passportDeadline": "Deadline: {date}",
+  "@passportDeadline": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "passportPreparationConsequence": "After the deadline, only the prospective bonus is lost; late completion still earns base XP. Editing trip dates does not extend this deadline.",
+  "passportPreparationLate": "Past the deadline: completion still earns base XP; the on-time bonus is no longer available.",
+  "passportReflectionConsequence": "Reflection has no deadline. Record your lesson when you are ready; earned XP stays safe.",
+  "passportPeriodConsequence": "Unfinished rewards expire at the end of this period. You can accept a new challenge next period; earned XP stays safe.",
+  "passportTargetProgress": "Fixed targets: {done} / {total} completed",
+  "@passportTargetProgress": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "passportSourceMissing": "The source trip was removed. Restore it to continue; earned honors are kept.",
+  "passportAccept": "Accept challenge",
+  "passportResume": "Resume challenge",
+  "passportCancelChallenge": "Cancel challenge",
+  "passportAcceptUnavailable": "This challenge changed or its period ended. Review its current state and try again.",
+  "passportSaveReflection": "Save a reflection kit",
+  "passportCreateKit": "Create kit",
+  "passportEditKit": "Edit kit",
+  "passportKitsHint": "Keep useful preparation and lessons for your next trip. Existing trip and packing templates remain freely available.",
+  "passportNoKits": "No personal kits yet. Make one even when you have no trip planned.",
+  "passportKitCounts": "{todos} todos · {packing} packing items",
+  "@passportKitCounts": {
+    "placeholders": {
+      "todos": {
+        "type": "int"
+      },
+      "packing": {
+        "type": "int"
+      }
+    }
+  },
+  "passportApplyKit": "Apply to a trip",
+  "passportDeleteKit": "Delete kit",
+  "passportDeleteKitConfirm": "Delete “{name}”? Earned XP, stamps and items already added to trips are kept.",
+  "@passportDeleteKitConfirm": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "passportKitNeedsTrip": "Create another trip that has not ended before applying this kit.",
+  "passportApplyKitHint": "Choose a trip to add fresh, unfinished todo and packing items. Expenses, journals and completion states are not copied.",
+  "passportKitApplied": "Added fresh, unfinished items",
+  "passportKitApplyUnavailable": "The kit or trip changed and cannot be applied. Please choose again.",
+  "passportKitEditorHint": "Enter reusable todo and packing items, one per line, with at least one item. Saving does not automatically accept a challenge.",
+  "passportReflectionEditorHint": "These items come from your trip. Add a useful lesson for next time.",
+  "passportKitName": "Kit name",
+  "passportKitNameRequired": "Enter a kit name",
+  "passportKitTodos": "Todo items",
+  "passportKitPacking": "Packing items",
+  "passportKitOnePerLine": "One item per line",
+  "passportKitLesson": "Lesson for next time",
+  "passportKitLessonRequired": "Write a lesson for next time",
+  "passportKitNeedsItems": "Add at least one todo or packing item",
+  "passportKitSaveFailed": "Could not save. Check the kit contents and whether the source trip still exists.",
+  "passportKitSaved": "Kit saved",
+  "passportCoversHint": "Preview every cover below. Switch freely once unlocked; XP is never spent.",
+  "passportCoverUnlocked": "Unlocked",
+  "passportCoverLocked": "Unlock at {xp} total XP",
+  "@passportCoverLocked": {
+    "placeholders": {
+      "xp": {
+        "type": "int"
+      }
+    }
+  },
+  "passportUseCover": "Use cover",
+  "passportCoverUsed": "In use",
+  "passportCoverUnavailable": "This cover is not unlocked yet. Check your current XP.",
+  "passportCopySummary": "Copy passport summary",
+  "passportShareSummary": "My Tripwise travel passport\nLv. {level} · {xp} XP\n{stamps} stamps · {kits} personal kits\nCover: {cover}\nReal preparation and travel lessons for the next journey.",
+  "@passportShareSummary": {
+    "placeholders": {
+      "level": {
+        "type": "int"
+      },
+      "xp": {
+        "type": "int"
+      },
+      "stamps": {
+        "type": "int"
+      },
+      "kits": {
+        "type": "int"
+      },
+      "cover": {
+        "type": "String"
+      }
+    }
+  },
+  "passportSummaryCopied": "Passport summary copied. Paste it to share.",
+  "passportHistoryHint": "Only challenges you actually accepted appear here. Past trips do not generate invented history.",
+  "passportNoHistory": "No challenges accepted yet. Your history starts here.",
+  "passportStatusActive": "In progress",
+  "passportStatusCancelled": "Cancelled",
+  "passportStatusCompleted": "Completed",
+  "passportStatusExpired": "Period ended",
+  "passportHistoryStatus": "{status} · Earned {xp} XP",
+  "@passportHistoryStatus": {
+    "placeholders": {
+      "status": {
+        "type": "String"
+      },
+      "xp": {
+        "type": "int"
+      }
+    }
+  },
+  "passportArchivedTrip": "Removed trip"
 }

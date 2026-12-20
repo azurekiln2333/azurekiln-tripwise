@@ -7,10 +7,12 @@ import '../services/agent_service.dart';
 import '../services/auth_service.dart';
 import '../widgets/app_scope.dart';
 import '../widgets/common.dart';
+import '../widgets/passport_card.dart';
 import 'destination_detail_page.dart';
 import 'login_page.dart';
 import 'recycle_bin_page.dart';
 import 'settings_page.dart';
+import 'travel_passport_page.dart';
 
 /// “我的”标签页:未登录先展示入口,登录后展示账号信息、统计和设置。
 class ProfilePage extends StatefulWidget {
@@ -105,6 +107,8 @@ class _LoggedOutProfileView extends StatelessWidget {
             onTap: () => _openLogin(context),
           ),
         ),
+        const SizedBox(height: 12),
+        const _ProfilePassportEntry(),
         const SizedBox(height: 12),
         Card(
           child: Column(
@@ -218,6 +222,8 @@ class _ProfileView extends StatelessWidget {
             ),
           ],
         ),
+        const SizedBox(height: 20),
+        const _ProfilePassportEntry(),
         const SizedBox(height: 20),
         GridView.count(
           crossAxisCount: 2,
@@ -445,4 +451,16 @@ class _ProfileView extends StatelessWidget {
       ],
     );
   }
+}
+
+class _ProfilePassportEntry extends StatelessWidget {
+  const _ProfilePassportEntry();
+
+  @override
+  Widget build(BuildContext context) => PassportCard(
+    growth: AppScope.of(context).travelGrowth,
+    onTap: () => Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => const TravelPassportPage())),
+  );
 }

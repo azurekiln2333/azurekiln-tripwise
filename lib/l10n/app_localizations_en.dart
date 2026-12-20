@@ -489,6 +489,14 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String homeTripOngoing(Object tripTitle) {
+    return '$tripTitle is in progress';
+  }
+
+  @override
+  String get homeCurrentTrip => 'Current trip';
+
+  @override
   String get homeSearchHint => 'Search destinations, sights, or trips';
 
   @override
@@ -1004,7 +1012,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get profileClearDataContent =>
-      'This permanently deletes all trips, shared places, trip templates, favorites, and their local images. Continue?';
+      'This permanently deletes all trips, shared places, trip templates, favorites, and their local images. Your passport, earned XP, stamps, personal kits, account, and recycle bin are kept. Continue?';
 
   @override
   String get profileClearDataAction => 'Clear';
@@ -1305,7 +1313,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get agentWelcome =>
-      'Hi, I’m Tripwise’s travel assistant. Tell me your destination, trip length, or preferences and I’ll help plan it. Save the result to My Trips with one tap';
+      'Tell me your destination, trip length, or preferences and I will help plan your itinerary. Save the result to My Trips with one tap.';
 
   @override
   String get agentDefaultPrompt => 'Help me plan a trip';
@@ -1333,7 +1341,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get agentPaceCompact => 'Itinerary adjusted to a packed pace';
 
   @override
-  String get agentPageTitle => 'Travel assistant';
+  String get agentPageTitle => 'Smart itinerary planner';
 
   @override
   String get agentLaunchXiaoyiTooltip => 'Launch Xiaoyi';
@@ -1345,8 +1353,28 @@ class AppLocalizationsEn extends AppLocalizations {
   String get agentNativeConnected => 'Connected to Xiaoyi’s native assistant';
 
   @override
-  String get agentLocalMode =>
-      'Local assistant mode · launch Xiaoyi with one tap';
+  String get agentLocalMode => 'Local knowledge mode';
+
+  @override
+  String get agentAiChecking => 'Checking model service';
+
+  @override
+  String agentAiConnected(Object model) {
+    return 'Model service: $model';
+  }
+
+  @override
+  String get agentAiRequestFailed =>
+      'Model request failed. Check the service and try again.';
+
+  @override
+  String agentAiItineraryIntro(Object destination, Object title) {
+    return 'Model-generated itinerary for $destination: $title';
+  }
+
+  @override
+  String get agentAiItineraryDisclaimer =>
+      'Suggested route. Verify locations and opening information before travel.';
 
   @override
   String get agentInputHint => 'Tell us about your travel plans';
@@ -1370,6 +1398,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get agentActionCreateTrip => 'Create trip';
+
+  @override
+  String agentActionSaveGeneratedTrip(Object destination) {
+    return 'Create trip for $destination';
+  }
 
   @override
   String agentActionCreateTripForDays(
@@ -1412,6 +1445,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get agentSourceLocal => 'Local assistant';
+
+  @override
+  String agentSourceRemoteModel(Object model) {
+    return 'Model: $model';
+  }
+
+  @override
+  String get agentSourceRequestError => 'Model request error';
 
   @override
   String get agentSourceItineraryEngine => 'Local itinerary engine';
@@ -1672,6 +1713,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get commonTripEnded => 'Ended';
+
+  @override
+  String get commonTripOngoing => 'In progress';
 
   @override
   String get commonTripLeavesToday => 'Departs today';
@@ -3006,6 +3050,305 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get transferShareUnreadable =>
       'The trip share bundle could not be read';
+
+  @override
+  String get passportTitle => 'Travel passport';
+
+  @override
+  String get passportCoverBlue => 'Blue';
+
+  @override
+  String get passportCoverForest => 'Forest';
+
+  @override
+  String get passportCoverSunset => 'Sunset';
+
+  @override
+  String passportLevel(int level) {
+    return 'Lv. $level';
+  }
+
+  @override
+  String passportXp(int xp) {
+    return '$xp XP';
+  }
+
+  @override
+  String passportNextLevel(int xp) {
+    return '$xp XP to your next level';
+  }
+
+  @override
+  String get passportStartHint =>
+      'Grow through useful preparation and real memories';
+
+  @override
+  String get passportPreparation => 'Ready for departure';
+
+  @override
+  String get passportDailyRecord => 'Today’s travel record';
+
+  @override
+  String get passportReflection => 'Travel reflection';
+
+  @override
+  String get passportWeeklyKit => 'This week’s travel kit';
+
+  @override
+  String get passportLocalHint =>
+      'No sign-in needed. Your passport and kits stay on this device and are included in full backups.';
+
+  @override
+  String get passportStamps => 'Earned stamps';
+
+  @override
+  String get passportNoStamps =>
+      'Complete an accepted challenge to earn your first stamp.';
+
+  @override
+  String get passportChallenges => 'Challenges';
+
+  @override
+  String get passportKits => 'Kits';
+
+  @override
+  String get passportCovers => 'Covers';
+
+  @override
+  String get passportHistory => 'History';
+
+  @override
+  String get passportVoluntaryHint =>
+      'Accept at your own pace. Inactivity, cancellation and missed deadlines never remove earned XP or limit existing features.';
+
+  @override
+  String get passportNoChallenges =>
+      'This period’s challenges are complete. You can still organize kits; new invitations arrive next period.';
+
+  @override
+  String passportPreparationRequirement(int count) {
+    return 'After accepting, complete these $count unfinished preparation items. Targets are fixed: deleting items does not complete them, and adding items does not increase rewards.';
+  }
+
+  @override
+  String get passportDailyRequirement =>
+      'After accepting, add a meaningful journal entry for today’s trip day, or a valid expense recorded today. Once per trip per day; spending more never increases the reward.';
+
+  @override
+  String get passportReflectionRequirement =>
+      'After accepting, save this finished trip’s todo or packing items as a kit with a useful lesson. Once per trip. A copied trip must first earn its own preparation or daily record reward.';
+
+  @override
+  String get passportWeeklyRequirement =>
+      'After accepting, create a useful kit or meaningfully edit an existing one. No trip needed, once per week; saving identical content does not count.';
+
+  @override
+  String passportReward(int base, int bonus) {
+    return 'Base $base XP · On-time bonus $bonus XP';
+  }
+
+  @override
+  String passportBaseReward(int xp) {
+    return 'Earn $xp XP on completion';
+  }
+
+  @override
+  String passportDeadline(String date) {
+    return 'Deadline: $date';
+  }
+
+  @override
+  String get passportPreparationConsequence =>
+      'After the deadline, only the prospective bonus is lost; late completion still earns base XP. Editing trip dates does not extend this deadline.';
+
+  @override
+  String get passportPreparationLate =>
+      'Past the deadline: completion still earns base XP; the on-time bonus is no longer available.';
+
+  @override
+  String get passportReflectionConsequence =>
+      'Reflection has no deadline. Record your lesson when you are ready; earned XP stays safe.';
+
+  @override
+  String get passportPeriodConsequence =>
+      'Unfinished rewards expire at the end of this period. You can accept a new challenge next period; earned XP stays safe.';
+
+  @override
+  String passportTargetProgress(int done, int total) {
+    return 'Fixed targets: $done / $total completed';
+  }
+
+  @override
+  String get passportSourceMissing =>
+      'The source trip was removed. Restore it to continue; earned honors are kept.';
+
+  @override
+  String get passportAccept => 'Accept challenge';
+
+  @override
+  String get passportResume => 'Resume challenge';
+
+  @override
+  String get passportCancelChallenge => 'Cancel challenge';
+
+  @override
+  String get passportAcceptUnavailable =>
+      'This challenge changed or its period ended. Review its current state and try again.';
+
+  @override
+  String get passportSaveReflection => 'Save a reflection kit';
+
+  @override
+  String get passportCreateKit => 'Create kit';
+
+  @override
+  String get passportEditKit => 'Edit kit';
+
+  @override
+  String get passportKitsHint =>
+      'Keep useful preparation and lessons for your next trip. Existing trip and packing templates remain freely available.';
+
+  @override
+  String get passportNoKits =>
+      'No personal kits yet. Make one even when you have no trip planned.';
+
+  @override
+  String passportKitCounts(int todos, int packing) {
+    return '$todos todos · $packing packing items';
+  }
+
+  @override
+  String get passportApplyKit => 'Apply to a trip';
+
+  @override
+  String get passportDeleteKit => 'Delete kit';
+
+  @override
+  String passportDeleteKitConfirm(String name) {
+    return 'Delete “$name”? Earned XP, stamps and items already added to trips are kept.';
+  }
+
+  @override
+  String get passportKitNeedsTrip =>
+      'Create another trip that has not ended before applying this kit.';
+
+  @override
+  String get passportApplyKitHint =>
+      'Choose a trip to add fresh, unfinished todo and packing items. Expenses, journals and completion states are not copied.';
+
+  @override
+  String get passportKitApplied => 'Added fresh, unfinished items';
+
+  @override
+  String get passportKitApplyUnavailable =>
+      'The kit or trip changed and cannot be applied. Please choose again.';
+
+  @override
+  String get passportKitEditorHint =>
+      'Enter reusable todo and packing items, one per line, with at least one item. Saving does not automatically accept a challenge.';
+
+  @override
+  String get passportReflectionEditorHint =>
+      'These items come from your trip. Add a useful lesson for next time.';
+
+  @override
+  String get passportKitName => 'Kit name';
+
+  @override
+  String get passportKitNameRequired => 'Enter a kit name';
+
+  @override
+  String get passportKitTodos => 'Todo items';
+
+  @override
+  String get passportKitPacking => 'Packing items';
+
+  @override
+  String get passportKitOnePerLine => 'One item per line';
+
+  @override
+  String get passportKitLesson => 'Lesson for next time';
+
+  @override
+  String get passportKitLessonRequired => 'Write a lesson for next time';
+
+  @override
+  String get passportKitNeedsItems => 'Add at least one todo or packing item';
+
+  @override
+  String get passportKitSaveFailed =>
+      'Could not save. Check the kit contents and whether the source trip still exists.';
+
+  @override
+  String get passportKitSaved => 'Kit saved';
+
+  @override
+  String get passportCoversHint =>
+      'Preview every cover below. Switch freely once unlocked; XP is never spent.';
+
+  @override
+  String get passportCoverUnlocked => 'Unlocked';
+
+  @override
+  String passportCoverLocked(int xp) {
+    return 'Unlock at $xp total XP';
+  }
+
+  @override
+  String get passportUseCover => 'Use cover';
+
+  @override
+  String get passportCoverUsed => 'In use';
+
+  @override
+  String get passportCoverUnavailable =>
+      'This cover is not unlocked yet. Check your current XP.';
+
+  @override
+  String get passportCopySummary => 'Copy passport summary';
+
+  @override
+  String passportShareSummary(
+    int level,
+    int xp,
+    int stamps,
+    int kits,
+    String cover,
+  ) {
+    return 'My Tripwise travel passport\nLv. $level · $xp XP\n$stamps stamps · $kits personal kits\nCover: $cover\nReal preparation and travel lessons for the next journey.';
+  }
+
+  @override
+  String get passportSummaryCopied =>
+      'Passport summary copied. Paste it to share.';
+
+  @override
+  String get passportHistoryHint =>
+      'Only challenges you actually accepted appear here. Past trips do not generate invented history.';
+
+  @override
+  String get passportNoHistory =>
+      'No challenges accepted yet. Your history starts here.';
+
+  @override
+  String get passportStatusActive => 'In progress';
+
+  @override
+  String get passportStatusCancelled => 'Cancelled';
+
+  @override
+  String get passportStatusCompleted => 'Completed';
+
+  @override
+  String get passportStatusExpired => 'Period ended';
+
+  @override
+  String passportHistoryStatus(String status, int xp) {
+    return '$status · Earned $xp XP';
+  }
+
+  @override
+  String get passportArchivedTrip => 'Removed trip';
 }
 
 /// The translations for English, as used in the United States (`en_US`).
