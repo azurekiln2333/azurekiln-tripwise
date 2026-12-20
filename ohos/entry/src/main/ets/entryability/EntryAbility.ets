@@ -16,6 +16,8 @@ import { calendarManager } from '@kit.CalendarKit';
 import { AGENT_ID, AGENT_ENTRY_QUERY_KEY, AGENT_ENTRY_VISIBLE_KEY } from '../agent/AgentConfig';
 import { PetalMapPlatformViewFactory } from './PetalMapPlatformViewFactory';
 import { mapCommon, navi, site } from '@kit.MapKit';
+import { window } from '@kit.ArkUI';
+import { resetStartupProgress, updateStartupProgress } from '../startup/StartupProgress';
 
 const AGENT_CHANNEL = 'tripwise/agent';
 const STORAGE_CHANNEL = 'tripwise/storage';
@@ -50,7 +52,20 @@ interface PetalRouteSegmentPayload {
 export default class EntryAbility extends FlutterAbility {
   private agentController: FunctionController = new FunctionController();
 
+  onWindowStageCreate(windowStage: window.WindowStage): void {
+    try {
+      const color: number = this.context.resourceManager.getColorSync(
+        $r('app.color.start_window_background').id);
+      windowStage.getMainWindowSync().setWindowBackgroundColor(
+        `#${(color >>> 0).toString(16).padStart(8, '0')}`);
+    } catch (err) {
+      hilog.warn(HILOG_DOMAIN, TAG, 'startup window background unavailable');
+    }
+    super.onWindowStageCreate(windowStage);
+  }
+
   configureFlutterEngine(flutterEngine: FlutterEngine) {
+    resetStartupProgress();
     super.configureFlutterEngine(flutterEngine)
     GeneratedPluginRegistrant.registerWith(flutterEngine)
 
@@ -89,6 +104,14 @@ export default class EntryAbility extends FlutterAbility {
     );
     platformChannel.setMethodCallHandler({
       onMethodCall: (call: MethodCall, result: MethodResult): void => {
+        if (call.method === 'startupProgress') {
+          if (updateStartupProgress(call.argument('progress') as number)) {
+            result.success(null);
+          } else {
+            result.error('INVALID_PROGRESS', 'Startup progress must be a finite number', null);
+          }
+          return;
+        }
         if (call.method !== 'shareText') {
           result.notImplemented();
           return;

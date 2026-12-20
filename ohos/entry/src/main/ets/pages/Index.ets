@@ -5,6 +5,7 @@ import { ButtonType, FunctionComponent, FunctionController } from '@kit.AgentFra
 import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { AGENT_DEFAULT_QUERY, AGENT_ENTRY_QUERY_KEY, AGENT_ENTRY_VISIBLE_KEY, AGENT_ID } from '../agent/AgentConfig';
+import { StartupSplash } from '../startup/StartupSplash';
 
 const HILOG_DOMAIN = 0x0001;
 const TAG = 'TripwiseAgent';
@@ -39,10 +40,15 @@ struct Index {
     this.agentController.off('agentDialogClosed', this.onAgentDialogClosed);
   }
 
+  @Builder
+  startupSplash() {
+    StartupSplash()
+  }
+
   build() {
     Stack({ alignContent: Alignment.BottomEnd }) {
       Column() {
-        FlutterPage({ viewId: this.viewId })
+        FlutterPage({ viewId: this.viewId, splashScreenView: this.startupSplash })
       }
       .width('100%')
       .height('100%')
@@ -67,6 +73,9 @@ struct Index {
         .margin({ right: 20, bottom: 120 })
       }
     }
+    .width('100%')
+    .height('100%')
+    .backgroundColor($r('app.color.start_window_background'))
   }
 
   onBackPress(): boolean {

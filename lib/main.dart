@@ -7,6 +7,7 @@ import 'pages/home_page.dart';
 import 'pages/profile_page.dart';
 import 'pages/trips_page.dart';
 import 'services/auth_service.dart';
+import 'services/native_startup.dart';
 import 'widgets/app_scope.dart';
 
 void main() {
@@ -26,8 +27,10 @@ class _TripwiseAppState extends State<TripwiseApp> {
   @override
   void initState() {
     super.initState();
-    _repository.load();
-    AuthService.instance.load();
+    NativeStartup.load(
+      loadTrips: _repository.load,
+      loadAccount: AuthService.instance.load,
+    );
   }
 
   @override
